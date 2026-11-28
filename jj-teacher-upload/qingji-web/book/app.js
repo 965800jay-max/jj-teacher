@@ -105,8 +105,9 @@ function summary() {
   element('summary').textContent = service && selectedSlot ? `${service.name} · ${money(servicePrice(service))}\n${element('date').value} · ${timeLabel(selectedSlot.startsAt)} – ${timeLabel(selectedSlot.endsAt)} (New York)` : 'Choose a service and time to continue.';
 }
 function kirsDateStatus(result) {
+  if (result.calendarStatus) return result.calendarStatus;
   if (result.calendarFull) return 'full';
-  if (typeof result.calendarCount !== 'number') return 'unavailable';
+  if (!result.slots.length || typeof result.calendarCount !== 'number') return 'unavailable';
   return result.calendarCount >= 5 ? 'busy' : 'quiet';
 }
 async function loadMonth(reset = false) {
@@ -166,7 +167,7 @@ async function loadSlots(preserve = false) {
       monthDates[date] = kirsDateStatus(result);
       window.BookingDatePicker.setAvailability(monthDates);
     }
-    element('availability').textContent = kirsSite && result.calendarFull && !result.slots.length ? 'This date is fully booked. No appointments are currently available. Please choose another date.' : result.slots.length ? 'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.' : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';
+    element('availability').textContent = kirsSite && kirsDateStatus(result) === 'full' && !result.slots.length ? 'This date is fully booked. No appointments are currently available. Please choose another date.' : result.slots.length ? 'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.' : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';
     for (const slot of result.slots) {
       const button = document.createElement('button');
       button.type = 'button'; button.textContent = timeLabel(slot.startsAt); button.setAttribute('aria-pressed', 'false');
