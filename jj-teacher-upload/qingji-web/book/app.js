@@ -118,9 +118,31 @@ async function loadMonth(reset = false) {
   try {
     const result = await api('/availability?' + params);
     if (epoch !== monthEpoch || result.month !== month) return;
-    monthDates = result.dates;
+    monthDates = result.dates || {};
     window.BookingDatePicker.setAvailability(monthDates);
-  } catch { /* Keep unknown days selectable; the time picker can still check each date. */ }
+  } catch (error) {
+    if (error.status === 401 || error.status === 429) return;
+  }
+
+  // If the monthly summary omitted a day or failed, use the same lookup as the time picker.
+  const pending = [...element('date-days').querySelectorAll('button[data-date]:not(:disabled)')]
+    .map(button => button.dataset.date)
+    .filter(date => date.startsWith(month) && !Object.hasOwn(monthDates, date));
+  params.delete('month');
+  async function checkDays() {
+    while (pending.length && epoch === monthEpoch && customerCredential) {
+      const date = pending.shift();
+      try {
+        const result = await api('/slots?' + new URLSearchParams({ ...Object.fromEntries(params), date }));
+        if (epoch !== monthEpoch) return;
+        monthDates[date] = result.slots.length ? 'available' : result.availability === 'full' ? 'full' : 'unavailable';
+        window.BookingDatePicker.setAvailability(monthDates);
+      } catch (error) {
+        if (error.status === 401 || error.status === 429) return;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, pending.length) }, checkDays));
 }
 async function loadSlots(preserve = false) {
   refreshServicePrices();
