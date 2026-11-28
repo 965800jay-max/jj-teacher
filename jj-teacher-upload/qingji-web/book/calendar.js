@@ -25,6 +25,85 @@
   const element = id => document.getElementById(id);
   const input = element('date'), trigger = element('date-trigger'), dialog = element('date-dialog');
   let visibleMonth = '';
+  const inline = location.hostname.toLowerCase() === 'kirs.3628newyork.com' ? element('kirs-calendar') : null;
+  const weekStrip = inline ? document.createElement('div') : null;
+  let range = '', weekIndex = -1, weekAnchor = '', previousDate = '', previousMinimum = '', scrollTimer;
+  const startOfWeek = value => shiftDay(value, -((parse(value).getUTCDay() + 6) % 7));
+  const weekNumber = value => Math.round((parse(startOfWeek(value)) - parse(startOfWeek(input.min))) / (7 * 86400000));
+  if (inline) {
+    document.documentElement.classList.add('kirs-booking');
+    document.querySelector('meta[name="theme-color"]').content = '#0d0e10';
+    trigger.hidden = true;
+    document.querySelector('label[for="date-trigger"]').hidden = true;
+    const frame = document.createElement('div');
+    frame.className = 'kirs-month-grid';
+    frame.append(element('date-weekdays'), element('date-days'));
+    weekStrip.className = 'kirs-weeks';
+    weekStrip.setAttribute('role', 'group');
+    weekStrip.setAttribute('aria-label', 'Browse weeks');
+    inline.append(dialog.querySelector('.date-navigation'), weekStrip, frame, element('date-today'));
+    inline.hidden = false;
+    weekStrip.addEventListener('scroll', () => {
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => {
+        if (!weekStrip.clientWidth || !parse(input.min)) return;
+        const index = Math.round(weekStrip.scrollLeft / weekStrip.clientWidth);
+        if (index === weekIndex || !weekStrip.children[index]) return;
+        weekIndex = index;
+        const midweek = shiftDay(startOfWeek(input.min), index * 7 + 3);
+        weekAnchor = midweek < input.min ? input.min : midweek > input.max ? input.max : midweek;
+        visibleMonth = weekAnchor.slice(0, 7) + '-01';
+        render(false);
+      }, 90);
+    }, { passive: true });
+    window.addEventListener('resize', () => alignWeek(), { passive: true });
+  }
+
+  function alignWeek() {
+    if (!parse(weekAnchor) || !parse(input.min) || !weekStrip.clientWidth) return;
+    weekIndex = weekNumber(weekAnchor);
+    weekStrip.scrollLeft = weekIndex * weekStrip.clientWidth;
+  }
+
+  function renderWeeks(align) {
+    if (!parse(input.min) || !parse(input.max)) return;
+    const key = [input.min, input.max, language()].join(':');
+    if (range !== key) {
+      range = key;
+      const monday = startOfWeek(input.min);
+      const pages = Array.from({ length: weekNumber(input.max) + 1 }, (_, index) => {
+        const page = document.createElement('div');
+        page.className = 'kirs-week';
+        for (let day = 0; day < 7; day++) {
+          const value = shiftDay(monday, index * 7 + day);
+          const button = document.createElement('button');
+          const weekday = document.createElement('span');
+          const number = document.createElement('strong');
+          button.type = 'button';
+          button.dataset.weekDate = value;
+          button.disabled = !within(value, input.min, input.max);
+          button.setAttribute('aria-label', formatDate(value, language(), { weekday: 'long', month: 'long', day: 'numeric' }));
+          weekday.textContent = formatDate(value, language(), { weekday: 'short' });
+          number.textContent = String(Number(value.slice(-2)));
+          button.append(weekday, number);
+          button.addEventListener('click', () => {
+            weekAnchor = value;
+            visibleMonth = value.slice(0, 7) + '-01';
+            render();
+          });
+          page.append(button);
+        }
+        return page;
+      });
+      weekStrip.replaceChildren(...pages);
+    }
+    for (const button of weekStrip.querySelectorAll('button')) {
+      const current = button.dataset.weekDate === weekAnchor;
+      button.setAttribute('aria-pressed', String(current));
+      button.tabIndex = current ? 0 : -1;
+    }
+    if (align) alignWeek();
+  }
   const language = () => document.documentElement.lang || 'en';
   const today = () => {
     const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
@@ -38,14 +117,27 @@
   function refresh() {
     const value = formatDate(input.value, language());
     element('date-display').textContent = value || (language().startsWith('zh') ? '请选择日期' : 'Select a date');
-    if (dialog.open) render();
+    if (inline && parse(input.min)) {
+      const anchor = within(input.value, input.min, input.max) ? input.value : input.min;
+      if (!visibleMonth || input.min !== previousMinimum || input.value !== previousDate) {
+        weekAnchor = anchor;
+        visibleMonth = anchor.slice(0, 7) + '-01';
+      }
+      previousMinimum = input.min;
+      previousDate = input.value;
+      render();
+      // The content is hidden during ID validation, so align once layout is visible.
+      requestAnimationFrame(alignWeek);
+    } else if (dialog.open) render();
   }
   function choose(value) {
     if (!within(value, input.min, input.max)) return;
     input.value = value;
-    refresh(); dialog.close(); input.dispatchEvent(new Event('change', { bubbles: true }));
+    if (inline) { weekAnchor = value; visibleMonth = value.slice(0, 7) + '-01'; }
+    if (!inline) dialog.close();
+    input.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  function render() {
+  function render(align = true) {
     const focused = document.activeElement?.dataset?.date;
     const lang = language();
     const currentToday = today();
@@ -73,6 +165,7 @@
     element('date-previous').disabled = !canMonth(shiftMonth(visibleMonth, -1));
     element('date-next').disabled = !canMonth(shiftMonth(visibleMonth, 1));
     element('date-today').disabled = !within(today(), input.min, input.max);
+    if (inline) renderWeeks(align);
     if (focused) element('date-days').querySelector(`[data-date="${focused}"]`)?.focus();
   }
   trigger.addEventListener('click', () => {
@@ -80,7 +173,21 @@
     dialog.showModal(); trigger.setAttribute('aria-expanded', 'true'); render();
     (element('date-days').querySelector('[aria-pressed="true"]:not(:disabled)') || element('date-days').querySelector('button:not(:disabled)'))?.focus();
   });
-  for (const [id, amount] of [['date-previous', -1], ['date-next', 1]]) element(id).addEventListener('click', () => { visibleMonth = shiftMonth(visibleMonth, amount); render(); });
+  for (const [id, amount] of [['date-previous', -1], ['date-next', 1]]) element(id).addEventListener('click', () => {
+    visibleMonth = shiftMonth(visibleMonth, amount);
+    if (inline) weekAnchor = visibleMonth < input.min ? input.min : visibleMonth;
+    render();
+  });
+  if (inline) weekStrip.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const value = shiftDay(weekAnchor, event.key === 'ArrowLeft' ? -7 : 7);
+    if (!value) return;
+    event.preventDefault();
+    weekAnchor = value < input.min ? input.min : value > input.max ? input.max : value;
+    visibleMonth = weekAnchor.slice(0, 7) + '-01';
+    render();
+    weekStrip.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  });
   element('date-close').addEventListener('click', () => dialog.close());
   element('date-today').addEventListener('click', () => choose(today()));
   dialog.addEventListener('close', () => { trigger.setAttribute('aria-expanded', 'false'); trigger.focus(); });
@@ -102,9 +209,10 @@
     if (!next) return;
     event.preventDefault();
     if (!within(next, input.min, input.max)) return;
+    if (inline) weekAnchor = next;
     visibleMonth = next.slice(0, 7) + '-01'; render();
     element('date-days').querySelector(`[data-date="${next}"]`)?.focus();
   });
-  window.BookingDatePicker = { refresh, close: () => { if (dialog.open) dialog.close(); } };
+  window.BookingDatePicker = { refresh, formatDate, close: () => { if (dialog.open) dialog.close(); } };
   refresh();
 })();

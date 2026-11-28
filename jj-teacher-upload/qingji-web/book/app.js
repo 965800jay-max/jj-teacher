@@ -32,6 +32,39 @@ let upcomingCount = 0;
 const accessDialog = element('access-dialog');
 const policyDialog = element('policy-dialog');
 const cancelDialog = element('cancel-dialog');
+const timeDialog = element('kirs-time-dialog');
+const timeTrigger = element('kirs-time-trigger');
+let timeReturnFocus;
+if (kirsSite) {
+  timeDialog.hidden = false;
+  element('kirs-time-options').append(element('slots'), element('availability'));
+  timeTrigger.addEventListener('click', () => openTimes(true));
+  element('kirs-time-close').addEventListener('click', () => timeDialog.close());
+  timeDialog.addEventListener('close', () => {
+    if (!customerCredential || accessDialog.open) return;
+    (timeReturnFocus?.isConnected ? timeReturnFocus : timeTrigger).focus({ preventScroll: true });
+  });
+  timeDialog.addEventListener('click', event => {
+    if (event.target !== timeDialog) return;
+    const bounds = timeDialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) timeDialog.close();
+  });
+  document.addEventListener('booking-language-change', refreshTimeDate);
+}
+
+function refreshTimeDate() {
+  const date = element('date').value;
+  element('kirs-time-date').textContent = window.BookingDatePicker.formatDate(date, document.documentElement.lang);
+}
+
+function openTimes(preserveSelection) {
+  if (!customerCredential || submitting || !service || !element('date').value || timeDialog.open) return;
+  timeReturnFocus = document.activeElement;
+  refreshTimeDate();
+  timeDialog.showModal();
+  element('kirs-time-title').focus();
+  void loadSlots(preserveSelection);
+}
 let pendingCancellation;
 cancelDialog.addEventListener('cancel', event => { if (submitting) event.preventDefault(); });
 element('cancel-back').addEventListener('click', () => { if (!submitting) { cancelDialog.close(); pendingCancellation = undefined; } });
@@ -52,6 +85,10 @@ async function api(path, payload) {
   return data;
 }
 function summary() {
+  if (kirsSite) {
+    timeTrigger.hidden = !service || !element('date').value;
+    timeTrigger.textContent = selectedSlot ? timeLabel(selectedSlot.startsAt) : 'Choose a time';
+  }
   element('submit').disabled = !service || !selectedSlot || submitting || (!editingAppointment && upcomingCount >= 3);
   element('submit').textContent = editingAppointment ? 'Save appointment changes ↗' : 'Confirm appointment ↗';
   element('summary').textContent = service && selectedSlot ? `${service.name} · ${money(servicePrice(service))}\n${element('date').value} · ${timeLabel(selectedSlot.startsAt)} – ${timeLabel(selectedSlot.endsAt)} (New York)` : 'Choose a service and time to continue.';
@@ -77,6 +114,10 @@ async function loadSlots(preserve = false) {
         selectedSlot = slot;
         for (const other of element('slots').children) { other.classList.remove('selected'); other.setAttribute('aria-pressed', 'false'); }
         button.classList.add('selected'); button.setAttribute('aria-pressed', 'true'); summary();
+        if (kirsSite && timeDialog.open) {
+          timeReturnFocus = timeTrigger;
+          timeDialog.close();
+        }
       });
       element('slots').append(button);
       if (oldSlot?.startsAt === slot.startsAt) { selectedSlot = slot; button.classList.add('selected'); button.setAttribute('aria-pressed', 'true'); }
@@ -84,7 +125,10 @@ async function loadSlots(preserve = false) {
     summary();
   } catch (error) { if (epoch === slotsEpoch) element('availability').textContent = error.message; }
 }
-element('date').addEventListener('change', () => void loadSlots());
+element('date').addEventListener('change', () => {
+  if (kirsSite && customerCredential && service && !submitting && !timeDialog.open) openTimes(false);
+  else void loadSlots();
+});
 element('booking-form').addEventListener('submit', event => {
   event.preventDefault();
   if (!readyToSubmit() || policyDialog.open) return;
@@ -174,7 +218,7 @@ async function refreshAppointments() {
   summary();
 }
 async function refreshVisible() {
-  if (!customerCredential || accessDialog.open || cancelDialog.open || policyDialog.open || submitting) return;
+  if (!customerCredential || accessDialog.open || cancelDialog.open || policyDialog.open || timeDialog.open || submitting) return;
   try { await refreshAppointments(); if (service && !element('booking').hidden) await loadSlots(true); }
   catch { if (customerCredential) element('message').textContent = 'Could not refresh your appointments. Please try again.'; }
 }
@@ -190,7 +234,7 @@ async function initialize(preloaded) {
     element('date').min = catalog.today;
     const maximum = new Date(`${catalog.today}T12:00:00Z`); maximum.setUTCDate(maximum.getUTCDate() + 90);
     element('date').max = maximum.toISOString().slice(0, 10);
-    const editingDate = editingAppointment ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(editingAppointment.startsAt) : catalog.today;
+    const editingDate = editingAppointment ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(editingAppointment.startsAt) : kirsSite ? '' : catalog.today;
     element('date').value = editingDate;
     window.BookingDatePicker.refresh();
     const services = editingAppointment ? [{ id: editingAppointment.serviceId, name: editingAppointment.serviceName, priceCents: editingAppointment.priceCents, durationMinutes: editingAppointment.durationMinutes }, ...catalog.services.filter(item => item.id !== editingAppointment.serviceId)] : catalog.services;
@@ -240,6 +284,7 @@ async function cancelAppointment() {
 }
 function lockAccess() {
   window.BookingDatePicker.close();
+  if (timeDialog.open) timeDialog.close();
   if (policyDialog.open) policyDialog.close();
   if (cancelDialog.open) cancelDialog.close(); pendingCancellation = undefined; initializationEpoch++;
   customerCredential = ''; slotsEpoch++; service = undefined; selectedSlot = undefined;

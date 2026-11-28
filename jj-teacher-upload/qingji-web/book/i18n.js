@@ -2,6 +2,10 @@
 (() => {
   const phrases = {
     'Choose a date': '选择日期',
+    'Browse weeks': '浏览周日期',
+    'Choose an appointment time': '可预约时间',
+    'Close times': '关闭时段',
+    'Choose a time': '选择时间',
     'Select a date': '请选择日期',
     'Close calendar': '关闭日历',
     'Previous month': '上个月',
