@@ -61,7 +61,7 @@
   background: #09090bb8;
   color: #aba49d;
 }
-.kirs-booking .date-days button.full-date { border-color: #ffffff29; }
+.kirs-booking .date-days button.full-date:not(:disabled) { color: #ff777d; border-color: #ff777d55; }
 .kirs-booking .date-days button.full-date[aria-pressed="true"] { border-color: var(--kirs-gold); }
 .kirs-booking #kirs-time-trigger { width: 100%; margin-top: 12px; }
 #kirs-time-dialog {
