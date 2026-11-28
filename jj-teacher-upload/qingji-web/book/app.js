@@ -3,6 +3,14 @@ const invitation = new URLSearchParams(location.hash.slice(1)).get('customerId')
 if (invitation !== null) history.replaceState(null, '', location.pathname + location.search);
 const element = id => document.getElementById(id);
 const kirsSite = location.hostname.toLowerCase() === 'kirs.3628newyork.com';
+const phoneInput = element('phone');
+const notesInput = element('notes');
+if (kirsSite) {
+  for (const input of [phoneInput, notesInput]) {
+    for (const label of [...input.labels]) label.remove();
+    input.remove();
+  }
+}
 const shop = kirsSite ? '3552330955' : new URLSearchParams(location.search).get('shop') || '7629297118';
 if (shop === '3552330955') element('access-note').textContent = 'To help prevent unauthorized bookings and ensure a smooth experience for all clients, a Customer ID is required. Please contact Kirs to obtain your Customer ID. Thank you for your understanding.';
 document.querySelector('.brand').href = `/3628/book/?shop=${encodeURIComponent(shop)}`;
@@ -168,13 +176,13 @@ element('policy-confirm').addEventListener('click', () => {
 function readyToSubmit() {
   if (submitting || !service || !selectedSlot || !customerCredential || (!editingAppointment && upcomingCount >= 3) || element('website').value || !element('booking-form').reportValidity()) return false;
   if (element('email').value.trim().toLowerCase() !== element('email-confirm').value.trim().toLowerCase()) { element('message').textContent = 'The email addresses do not match. Please check and try again.'; element('email-confirm').focus(); return false; }
-  const phone = element('phone').value.trim();
+  const phone = kirsSite ? '' : phoneInput.value.trim();
   if (phone && (!/^[+\d() .-]{7,30}$/.test(phone) || phone.replace(/\D/g, '').length < 7)) { element('message').textContent = 'Please enter a valid phone number.'; return false; }
   return true;
 }
 async function submitBooking() {
   if (!readyToSubmit()) return;
-  const payload = { serviceId: service.id, startsAt: selectedSlot.startsAt, email: element('email').value.trim(), phone: element('phone').value.trim(), notes: element('notes').value.trim(), expectedPriceCents: servicePrice(service), expectedDurationMinutes: service.durationMinutes };
+  const payload = { serviceId: service.id, startsAt: selectedSlot.startsAt, email: element('email').value.trim(), phone: kirsSite ? editingAppointment?.phone ?? '' : phoneInput.value.trim(), notes: kirsSite ? editingAppointment?.notes ?? '' : notesInput.value.trim(), expectedPriceCents: servicePrice(service), expectedDurationMinutes: service.durationMinutes };
   const serialized = JSON.stringify(payload);
   if (previousPayload && previousPayload !== serialized) requestId = crypto.randomUUID();
   previousPayload = serialized;
@@ -186,7 +194,7 @@ async function submitBooking() {
     element('confirmation').textContent = `${result.customerName || customerName}\n${result.serviceName} · ${money(result.priceCents)}\n${element('date').value}\n${timeLabel(result.startsAt)} – ${timeLabel(result.endsAt)} · New York\nStatus: ${result.status}`;
     element('reference').textContent = `Confirmation: ${result.reference}`;
     element('email-status').textContent = result.emailStatus === 'sent' ? 'Your confirmation email has been submitted to the mail server. Please check your inbox and spam folder.' : result.emailStatus === 'queued' ? 'Your booking is confirmed. Your confirmation email is queued for sending.' : result.emailStatus === 'failed' ? 'Your booking is confirmed, but the confirmation email could not be sent. Please save this confirmation.' : 'Your booking is confirmed. The shop has not connected email sending yet; no email has been sent. Please save this confirmation.';
-    element('email').value = ''; element('email-confirm').value = ''; element('phone').value = ''; element('notes').value = '';
+    element('email').value = ''; element('email-confirm').value = ''; phoneInput.value = ''; notesInput.value = '';
     await refreshAppointments().catch(() => {});
     element('success').scrollIntoView({ block: 'start', behavior: 'smooth' });
   } catch (error) {
@@ -198,7 +206,7 @@ function newBooking() {
   if (submitting) return;
   editingAppointment = undefined;
   element('booking-title').textContent = 'Book your next visit.'; element('cancel-edit').hidden = true;
-  element('email').value = ''; element('email-confirm').value = ''; element('phone').value = ''; element('notes').value = '';
+  element('email').value = ''; element('email-confirm').value = ''; phoneInput.value = ''; notesInput.value = '';
   element('booking').hidden = false; element('success').hidden = true; element('confirmation').textContent = ''; element('reference').textContent = '';
   element('message').textContent = '';
   requestId = crypto.randomUUID(); previousPayload = ''; void initialize(catalog).catch(() => {});
@@ -225,7 +233,7 @@ async function refreshAppointments() {
       editingAppointment = appointment; requestId = crypto.randomUUID(); previousPayload = '';
       element('booking-title').textContent = 'Change your appointment.'; element('cancel-edit').hidden = false;
       element('booking').hidden = false; element('success').hidden = true; element('message').textContent = '';
-      element('email').value = appointment.email; element('email-confirm').value = ''; element('phone').value = appointment.phone; element('notes').value = appointment.notes;
+      element('email').value = appointment.email; element('email-confirm').value = ''; phoneInput.value = appointment.phone; notesInput.value = appointment.notes;
       void initialize().catch(() => {});
       element('booking').scrollIntoView({ behavior: 'smooth' });
     });
@@ -318,7 +326,7 @@ function lockAccess() {
   customerName = '';
   editingAppointment = undefined; upcomingCount = 0; element('my-appointments').replaceChildren(); element('my-bookings').hidden = true;
   element('booking-title').textContent = 'Book your next visit.'; element('cancel-edit').hidden = true; element('booking-limit').textContent = '';
-  element('email').value = ''; element('email-confirm').value = ''; element('phone').value = ''; element('notes').value = '';
+  element('email').value = ''; element('email-confirm').value = ''; phoneInput.value = ''; notesInput.value = '';
   element('email-status').textContent = '';
   element('confirmation').textContent = ''; element('reference').textContent = '';
   element('content').hidden = true; element('content').inert = true;
