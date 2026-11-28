@@ -1649,6 +1649,21 @@ var BookingStore = class {
       today: nyParts().date
     };
   }
+  kirsCalendarFull(owner, date, excludedId) {
+    const start = nyInstant(date, "11:00");
+    const end = nyInstant(date, "19:00");
+    const appointments = this.rows(
+      "SELECT starts_at, ends_at FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND id!=? AND starts_at<=? AND ends_at>?",
+      owner,
+      excludedId,
+      end,
+      start
+    );
+    for (let hour = start; hour <= end; hour += 36e5) {
+      if (!appointments.some((row) => Number(row.starts_at) <= hour && Number(row.ends_at) > hour)) return false;
+    }
+    return true;
+  }
   publicSlots(code2, serviceId, date, now = Date.now(), excludedAppointment, currentService = false, leadMinutes = 180) {
     const owner = this.publicOwner(code2);
     nyInstant(date, "00:00");
@@ -1656,8 +1671,9 @@ var BookingStore = class {
     const service = excludedAppointment && !currentService ? excludedAppointment : this.rows("SELECT * FROM booking_services WHERE id=? AND owner_id=? AND active=1", serviceId, owner)[0];
     check2(service, "Service is unavailable.", 404);
     const hours = this.rows("SELECT * FROM booking_hours WHERE owner_id=? AND weekday=?", owner, bookingWeekday(date))[0];
+    const calendarFull = code2 === KIRS_PUBLIC_ID ? this.kirsCalendarFull(owner, date, String(excludedAppointment?.id ?? "")) : void 0;
     const slots = [];
-    if (!hours.configured || hours.closed) return { date, slots, availability: "closed" };
+    if (!hours.configured || hours.closed) return { date, slots, availability: "closed", calendarFull };
     let eligible = false;
     const blocked = this.rows("SELECT occupied_start AS starts_at, occupied_end AS ends_at FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND id!=? AND occupied_start<? AND occupied_end>? UNION ALL SELECT starts_at,ends_at FROM booking_time_off WHERE owner_id=? AND starts_at<? AND ends_at>?", owner, String(excludedAppointment?.id ?? ""), nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"), owner, nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"));
     const duration = Number(service.duration_minutes) * 6e4;
@@ -1682,7 +1698,7 @@ var BookingStore = class {
       slots.push({ startsAt, endsAt, time });
     }
     const availability = slots.length ? "available" : eligible ? "full" : "unavailable";
-    return { date, slots, availability };
+    return { date, slots, availability, calendarFull };
   }
   publicMonthAvailability(code2, customerId, serviceId, month, appointmentId, now = Date.now()) {
     check2(/^\d{4}-\d{2}$/.test(month), "Choose a date within the next 90 days.");
@@ -1695,7 +1711,8 @@ var BookingStore = class {
     if (excluded) this.checkCustomerChange(excluded, now);
     const dates = {};
     for (let date = first < today ? today : first; date.slice(0, 7) === month && date <= last; date = shiftBookingDate(date, 1)) {
-      dates[date] = this.publicSlots(code2, serviceId, date, now, excluded, !!excluded && serviceId !== excluded.service_id, excluded ? 1440 : 180).availability;
+      const result = this.publicSlots(code2, serviceId, date, now, excluded, !!excluded && serviceId !== excluded.service_id, excluded ? 1440 : 180);
+      dates[date] = result.calendarFull === true ? "full" : result.calendarFull === false && result.availability === "full" ? "unavailable" : result.availability;
     }
     return { month, dates };
   }

@@ -60,6 +60,9 @@
 .kirs-booking #date-days button.full-date:not(:disabled),
 .kirs-booking #date-days button.unavailable-date:not(:disabled) {
   background: #09090bb8;
+  color: #aba49d;
+}
+.kirs-booking #date-days button.full-date:not(:disabled) {
   color: #ff777d;
   border-color: #ff777d55;
 }

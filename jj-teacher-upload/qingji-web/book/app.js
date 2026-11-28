@@ -135,7 +135,7 @@ async function loadMonth(reset = false) {
       try {
         const result = await api('/slots?' + new URLSearchParams({ ...Object.fromEntries(params), date }));
         if (epoch !== monthEpoch) return;
-        monthDates[date] = result.slots.length ? 'available' : result.availability === 'full' ? 'full' : 'unavailable';
+        monthDates[date] = result.calendarFull ? 'full' : result.slots.length ? 'available' : 'unavailable';
         window.BookingDatePicker.setAvailability(monthDates);
       } catch (error) {
         if (error.status === 401 || error.status === 429) return;
@@ -158,10 +158,10 @@ async function loadSlots(preserve = false) {
     const result = await api(`/slots?serviceId=${encodeURIComponent(service.id)}&date=${encodeURIComponent(date)}${editingAppointment ? `&appointmentId=${encodeURIComponent(editingAppointment.reference)}` : ''}`);
     if (epoch !== slotsEpoch) return;
     if (kirsSite && date.startsWith(window.BookingDatePicker.month())) {
-      monthDates[date] = result.availability ?? (result.slots.length ? 'available' : 'unavailable');
+      monthDates[date] = result.calendarFull ? 'full' : result.slots.length ? 'available' : 'unavailable';
       window.BookingDatePicker.setAvailability(monthDates);
     }
-    element('availability').textContent = kirsSite && result.availability === 'full' ? 'This date is fully booked. No appointments are currently available. Please choose another date.' : result.slots.length ? 'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.' : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';
+    element('availability').textContent = kirsSite && result.calendarFull && !result.slots.length ? 'This date is fully booked. No appointments are currently available. Please choose another date.' : result.slots.length ? 'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.' : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';
     for (const slot of result.slots) {
       const button = document.createElement('button');
       button.type = 'button'; button.textContent = timeLabel(slot.startsAt); button.setAttribute('aria-pressed', 'false');
