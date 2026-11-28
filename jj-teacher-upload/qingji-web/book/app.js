@@ -136,7 +136,7 @@ async function loadSlots(preserve = false) {
     const result = await api(`/slots?serviceId=${encodeURIComponent(service.id)}&date=${encodeURIComponent(date)}${editingAppointment ? `&appointmentId=${encodeURIComponent(editingAppointment.reference)}` : ''}`);
     if (epoch !== slotsEpoch) return;
     if (kirsSite && date.startsWith(window.BookingDatePicker.month())) {
-      monthDates[date] = result.availability;
+      monthDates[date] = result.availability ?? (result.slots.length ? 'available' : 'unavailable');
       window.BookingDatePicker.setAvailability(monthDates);
     }
     element('availability').textContent = kirsSite && result.availability === 'full' ? 'This date is fully booked. No appointments are currently available. Please choose another date.' : result.slots.length ? 'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.' : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';
