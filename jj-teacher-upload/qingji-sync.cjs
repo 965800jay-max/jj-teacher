@@ -1675,16 +1675,16 @@ var BookingStore = class {
     check2(service, "Service is unavailable.", 404);
     const hours = this.rows("SELECT * FROM booking_hours WHERE owner_id=? AND weekday=?", owner, bookingWeekday(date))[0];
     const calendar = code2 === KIRS_PUBLIC_ID ? this.kirsCalendarState(owner, date, String(excludedAppointment?.id ?? "")) : void 0;
-    const calendarFull = calendar?.full;
+    let calendarFull = calendar?.full;
     const calendarCount = calendar?.count;
     const slots = [];
     if (!hours.configured || hours.closed || code2 === KIRS_PUBLIC_ID && bookingWeekday(date) === 1) return { date, slots, availability: "closed", calendarFull, calendarCount };
     let eligible = false;
-    const blocked = this.rows("SELECT occupied_start AS starts_at, occupied_end AS ends_at FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND id!=? AND occupied_start<? AND occupied_end>? UNION ALL SELECT starts_at,ends_at FROM booking_time_off WHERE owner_id=? AND starts_at<? AND ends_at>?", owner, String(excludedAppointment?.id ?? ""), nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"), owner, nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"));
+    let plannedStarts = 0, bookedStarts = 0;
+    const blocked = this.rows("SELECT occupied_start AS starts_at, occupied_end AS ends_at, 1 AS booked FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND id!=? AND occupied_start<? AND occupied_end>? UNION ALL SELECT starts_at,ends_at,0 AS booked FROM booking_time_off WHERE owner_id=? AND starts_at<? AND ends_at>?", owner, String(excludedAppointment?.id ?? ""), nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"), owner, nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"));
     const duration = Number(service.duration_minutes) * 6e4;
     for (let minute = 0; minute < 1440; minute += 60) {
       const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
-      if (time === "11:00" && now >= nyInstant(shiftBookingDate(date, -1), "21:00")) continue;
       if (time < String(hours.opens) || time >= String(hours.closes)) continue;
       let startsAt;
       try {
@@ -1697,11 +1697,18 @@ var BookingStore = class {
       const occupiedEnd = endsAt + Number(service.buffer_after) * 6e4;
       const start = nyParts(occupiedStart);
       const end = nyParts(occupiedEnd);
-      if (startsAt < now + leadMinutes * 6e4 || start.date !== date || end.date !== date || start.time < String(hours.opens) || end.time > String(hours.closes)) continue;
+      if (start.date !== date || end.date !== date || start.time < String(hours.opens) || end.time > String(hours.closes)) continue;
+      if (calendar && time >= "11:00" && time <= "19:00") {
+        plannedStarts++;
+        if (blocked.some((row) => row.booked && Number(row.starts_at) < occupiedEnd && Number(row.ends_at) > occupiedStart)) bookedStarts++;
+      }
+      if (time === "11:00" && now >= nyInstant(shiftBookingDate(date, -1), "21:00")) continue;
+      if (startsAt < now + leadMinutes * 6e4) continue;
       eligible = true;
       if (blocked.some((row) => Number(row.starts_at) < occupiedEnd && Number(row.ends_at) > occupiedStart)) continue;
       slots.push({ startsAt, endsAt, time });
     }
+    if (calendar && !slots.length && plannedStarts > 0 && plannedStarts === bookedStarts) calendarFull = true;
     const availability = slots.length ? "available" : eligible ? "full" : "unavailable";
     return { date, slots, availability, calendarFull, calendarCount };
   }
