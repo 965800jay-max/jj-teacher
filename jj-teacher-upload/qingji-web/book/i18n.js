@@ -2,7 +2,7 @@
 (() => {
   const phrases = {
     'Choose a date': '选择日期',
-    'Browse weeks': '浏览周日期',
+    'This date is fully booked. No appointments are currently available. Please choose another date.': '当天预约已满，当前暂无可预约时段，请选择其他日期。',
     'Choose an appointment time': '可预约时间',
     'Close times': '关闭时段',
     'Choose a time': '选择时间',

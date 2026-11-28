@@ -1041,7 +1041,7 @@ function createSyncServer(store, options = {}) {
       }
       const address = options.trustProxy ? String(request.headers["x-forwarded-for"] ?? request.socket.remoteAddress).split(",")[0].trim() : request.socket.remoteAddress ?? "unknown";
       if (options.rateLimit !== false) throttle(`ip:${address}`, 240);
-      const publicBooking = /^\/v1\/public-booking\/(\d{10})\/(access|catalog|slots|appointments|my-appointments|change|cancel)$/.exec(path3.pathname);
+      const publicBooking = /^\/v1\/public-booking\/(\d{10})\/(access|catalog|slots|availability|appointments|my-appointments|change|cancel)$/.exec(path3.pathname);
       if (publicBooking && options.booking) {
         if (hostOwner && publicBooking[1] !== hostOwner) throw new ApiError(404, "Booking page not found.");
         try {
@@ -1069,6 +1069,7 @@ function createSyncServer(store, options = {}) {
           if (request.method === "POST" && publicBooking[2] === "access") send(response, 200, { ok: true, ...options.booking.customerProfile(code2, customerId) });
           else if (request.method === "GET" && publicBooking[2] === "catalog") send(response, 200, options.booking.publicCatalog(code2));
           else if (request.method === "GET" && publicBooking[2] === "my-appointments") send(response, 200, options.booking.publicAppointments(code2, customerId));
+          else if (request.method === "GET" && publicBooking[2] === "availability") send(response, 200, options.booking.publicMonthAvailability(code2, customerId, path3.searchParams.get("serviceId") ?? "", path3.searchParams.get("month") ?? "", path3.searchParams.get("appointmentId") ?? void 0));
           else if (request.method === "GET" && publicBooking[2] === "slots") send(response, 200, path3.searchParams.has("appointmentId") ? options.booking.publicChangeSlots(code2, customerId, path3.searchParams.get("appointmentId"), path3.searchParams.get("date") ?? "", Date.now(), path3.searchParams.get("serviceId") ?? void 0) : options.booking.publicSlots(code2, path3.searchParams.get("serviceId") ?? "", path3.searchParams.get("date") ?? ""));
           else if (request.method === "POST" && publicBooking[2] === "cancel") {
             if (options.rateLimit !== false) throttle(`booking-submit:${address}`, 8);
@@ -1648,7 +1649,7 @@ var BookingStore = class {
       today: nyParts().date
     };
   }
-  publicSlots(code2, serviceId, date, now = Date.now(), excludedAppointment, currentService = false) {
+  publicSlots(code2, serviceId, date, now = Date.now(), excludedAppointment, currentService = false, leadMinutes = 180) {
     const owner = this.publicOwner(code2);
     nyInstant(date, "00:00");
     check2(date >= nyParts(now).date && date <= shiftBookingDate(nyParts(now).date, 90), "Choose a date within the next 90 days.");
@@ -1656,7 +1657,8 @@ var BookingStore = class {
     check2(service, "Service is unavailable.", 404);
     const hours = this.rows("SELECT * FROM booking_hours WHERE owner_id=? AND weekday=?", owner, bookingWeekday(date))[0];
     const slots = [];
-    if (!hours.configured || hours.closed) return { date, slots };
+    if (!hours.configured || hours.closed) return { date, slots, availability: "closed" };
+    let eligible = false;
     const blocked = this.rows("SELECT occupied_start AS starts_at, occupied_end AS ends_at FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND id!=? AND occupied_start<? AND occupied_end>? UNION ALL SELECT starts_at,ends_at FROM booking_time_off WHERE owner_id=? AND starts_at<? AND ends_at>?", owner, String(excludedAppointment?.id ?? ""), nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"), owner, nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"));
     const duration = Number(service.duration_minutes) * 6e4;
     for (let minute = 0; minute < 1440; minute += 60) {
@@ -1674,11 +1676,28 @@ var BookingStore = class {
       const occupiedEnd = endsAt + Number(service.buffer_after) * 6e4;
       const start = nyParts(occupiedStart);
       const end = nyParts(occupiedEnd);
-      if (startsAt < now + 180 * 6e4 || start.date !== date || end.date !== date || start.time < String(hours.opens) || end.time > String(hours.closes)) continue;
+      if (startsAt < now + leadMinutes * 6e4 || start.date !== date || end.date !== date || start.time < String(hours.opens) || end.time > String(hours.closes)) continue;
+      eligible = true;
       if (blocked.some((row) => Number(row.starts_at) < occupiedEnd && Number(row.ends_at) > occupiedStart)) continue;
       slots.push({ startsAt, endsAt, time });
     }
-    return { date, slots };
+    const availability = slots.length ? "available" : eligible ? "full" : "unavailable";
+    return { date, slots, availability };
+  }
+  publicMonthAvailability(code2, customerId, serviceId, month, appointmentId, now = Date.now()) {
+    check2(/^\d{4}-\d{2}$/.test(month), "Choose a date within the next 90 days.");
+    const first = month + "-01";
+    nyInstant(first, "00:00");
+    const today = nyParts(now).date;
+    const last = shiftBookingDate(today, 90);
+    check2(month >= today.slice(0, 7) && month <= last.slice(0, 7), "Choose a date within the next 90 days.");
+    const excluded = appointmentId ? this.customerAppointment(code2, customerId, appointmentId) : void 0;
+    if (excluded) this.checkCustomerChange(excluded, now);
+    const dates = {};
+    for (let date = first < today ? today : first; date.slice(0, 7) === month && date <= last; date = shiftBookingDate(date, 1)) {
+      dates[date] = this.publicSlots(code2, serviceId, date, now, excluded, !!excluded && serviceId !== excluded.service_id, excluded ? 1440 : 180).availability;
+    }
+    return { month, dates };
   }
   publicBook(code2, input, customerId) {
     input = { ...input, phone: input.phone === void 0 ? "" : input.phone };
@@ -1736,7 +1755,7 @@ var BookingStore = class {
     const row = this.customerAppointment(code2, customerId, id);
     this.checkCustomerChange(row, now);
     const target = serviceId ?? String(row.service_id);
-    return { date, slots: this.publicSlots(code2, target, date, now, row, target !== row.service_id).slots.filter((slot) => slot.startsAt - now >= 864e5) };
+    return this.publicSlots(code2, target, date, now, row, target !== row.service_id, 1440);
   }
   publicChange(code2, customerId, id, input) {
     input = { ...input, phone: input.phone === void 0 ? "" : input.phone };

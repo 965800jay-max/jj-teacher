@@ -51,46 +51,18 @@
 .kirs-booking #kirs-calendar .date-navigation { margin: 0 0 12px; }
 .kirs-booking #date-month { text-align: left; order: -1; }
 .kirs-booking #kirs-calendar :is(#date-previous,#date-next) { width: 38px; min-height: 38px; }
-.kirs-weeks {
-  display: flex;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  margin: 0 0 14px;
-}
-.kirs-weeks::-webkit-scrollbar { display: none; }
-.kirs-week {
-  flex: 0 0 100%;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 3px;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
-}
-.kirs-booking .kirs-week button {
-  min-width: 0;
-  min-height: 57px;
-  border-radius: 13px;
-  padding: 5px 0;
-  display: grid;
-  gap: 3px;
-  justify-items: center;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-.kirs-week span { font-size: 10px; color: var(--kirs-muted); }
-.kirs-week strong { font-size: 15px; }
-.kirs-booking .kirs-week button[aria-pressed="true"] { border-color: #d9b99098; background: #d9b99020; }
-.kirs-month-grid { padding: 10px; border: 1px solid #ffffff43; border-radius: 20px; background: #0d0e1038; }
+.kirs-month-grid { padding: 10px; touch-action: pan-y pinch-zoom; border: 1px solid #ffffff43; border-radius: 20px; background: #0d0e1038; }
 .kirs-booking .date-weekdays { color: var(--kirs-muted); }
 .kirs-booking .date-days button { border-radius: 12px; background: transparent; color: #f4f0eb; border-color: transparent; box-shadow: none; }
 .kirs-booking .date-days button.today-date { background: #ffffff10; border-color: #ffffff40; color: #f4d1a0; }
 .kirs-booking .date-days button.adjacent-date:not([aria-pressed="true"]) { color: #afa7a0; }
 .kirs-booking .date-days button[aria-pressed="true"] { background: var(--kirs-gold); color: #18120d; }
-.kirs-booking #date-today { margin-top: 12px; }
+.kirs-booking :is(.date-days button.full-date, .date-days button.unavailable-date):not(:disabled) {
+  background: #09090bb8;
+  color: #aba49d;
+}
+.kirs-booking .date-days button.full-date { border-color: #ffffff29; }
+.kirs-booking .date-days button.full-date[aria-pressed="true"] { border-color: var(--kirs-gold); }
 .kirs-booking #kirs-time-trigger { width: 100%; margin-top: 12px; }
 #kirs-time-dialog {
   width: calc(100% - 28px);

@@ -21,6 +21,8 @@ function refreshServicePrices() {
 }
 let selectedSlot;
 let slotsEpoch = 0;
+let monthEpoch = 0;
+let monthDates = {};
 let initializationEpoch = 0;
 let submitting = false;
 let requestId = crypto.randomUUID();
@@ -50,6 +52,7 @@ if (kirsSite) {
     if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) timeDialog.close();
   });
   document.addEventListener('booking-language-change', refreshTimeDate);
+  element('date').addEventListener('booking-month-change', () => void loadMonth(true));
 }
 
 function refreshTimeDate() {
@@ -93,6 +96,24 @@ function summary() {
   element('submit').textContent = editingAppointment ? 'Save appointment changes ↗' : 'Confirm appointment ↗';
   element('summary').textContent = service && selectedSlot ? `${service.name} · ${money(servicePrice(service))}\n${element('date').value} · ${timeLabel(selectedSlot.startsAt)} – ${timeLabel(selectedSlot.endsAt)} (New York)` : 'Choose a service and time to continue.';
 }
+async function loadMonth(reset = false) {
+  if (!kirsSite) return;
+  const epoch = ++monthEpoch;
+  const month = window.BookingDatePicker.month();
+  if (reset) {
+    monthDates = {};
+    window.BookingDatePicker.setAvailability(monthDates);
+  }
+  if (!customerCredential || !service || !month) return;
+  const params = new URLSearchParams({ serviceId: service.id, month });
+  if (editingAppointment) params.set('appointmentId', editingAppointment.reference);
+  try {
+    const result = await api('/availability?' + params);
+    if (epoch !== monthEpoch || result.month !== month) return;
+    monthDates = result.dates;
+    window.BookingDatePicker.setAvailability(monthDates);
+  } catch { /* Keep unknown days selectable; the time picker can still check each date. */ }
+}
 async function loadSlots(preserve = false) {
   refreshServicePrices();
   const epoch = ++slotsEpoch;
@@ -102,10 +123,15 @@ async function loadSlots(preserve = false) {
   element('availability').textContent = 'Checking availability…';
   summary();
   if (!service || !element('date').value) return;
+  const date = element('date').value;
   try {
-    const result = await api(`/slots?serviceId=${encodeURIComponent(service.id)}&date=${encodeURIComponent(element('date').value)}${editingAppointment ? `&appointmentId=${encodeURIComponent(editingAppointment.reference)}` : ''}`);
+    const result = await api(`/slots?serviceId=${encodeURIComponent(service.id)}&date=${encodeURIComponent(date)}${editingAppointment ? `&appointmentId=${encodeURIComponent(editingAppointment.reference)}` : ''}`);
     if (epoch !== slotsEpoch) return;
-    element('availability').textContent = result.slots.length ? 'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.' : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';
+    if (kirsSite && date.startsWith(window.BookingDatePicker.month())) {
+      monthDates[date] = result.availability;
+      window.BookingDatePicker.setAvailability(monthDates);
+    }
+    element('availability').textContent = kirsSite && result.availability === 'full' ? 'This date is fully booked. No appointments are currently available. Please choose another date.' : result.slots.length ? 'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.' : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';
     for (const slot of result.slots) {
       const button = document.createElement('button');
       button.type = 'button'; button.textContent = timeLabel(slot.startsAt); button.setAttribute('aria-pressed', 'false');
@@ -219,12 +245,12 @@ async function refreshAppointments() {
 }
 async function refreshVisible() {
   if (!customerCredential || accessDialog.open || cancelDialog.open || policyDialog.open || timeDialog.open || submitting) return;
-  try { await refreshAppointments(); if (service && !element('booking').hidden) await loadSlots(true); }
+  try { await refreshAppointments(); if (service && !element('booking').hidden) await Promise.all([loadSlots(true), loadMonth()]); }
   catch { if (customerCredential) element('message').textContent = 'Could not refresh your appointments. Please try again.'; }
 }
 async function initialize(preloaded) {
   const epoch = ++initializationEpoch;
-  service = undefined; selectedSlot = undefined; slotsEpoch++;
+  service = undefined; selectedSlot = undefined; slotsEpoch++; monthEpoch++;
   element('fields').disabled = true; summary();
   try {
     const result = preloaded || await api('/catalog');
@@ -248,7 +274,7 @@ async function initialize(preloaded) {
         if (submitting) return;
         service = item;
         for (const other of element('services').children) { other.classList.remove('selected'); other.setAttribute('aria-pressed', 'false'); }
-        button.classList.add('selected'); button.setAttribute('aria-pressed', 'true'); void loadSlots();
+        button.classList.add('selected'); button.setAttribute('aria-pressed', 'true'); void loadSlots(); void loadMonth(true);
       });
       element('services').append(button);
     }
@@ -287,7 +313,7 @@ function lockAccess() {
   if (timeDialog.open) timeDialog.close();
   if (policyDialog.open) policyDialog.close();
   if (cancelDialog.open) cancelDialog.close(); pendingCancellation = undefined; initializationEpoch++;
-  customerCredential = ''; slotsEpoch++; service = undefined; selectedSlot = undefined;
+  customerCredential = ''; slotsEpoch++; monthEpoch++; service = undefined; selectedSlot = undefined;
   element('fields').disabled = true; element('services').replaceChildren(); element('slots').replaceChildren();
   customerName = '';
   editingAppointment = undefined; upcomingCount = 0; element('my-appointments').replaceChildren(); element('my-bookings').hidden = true;
