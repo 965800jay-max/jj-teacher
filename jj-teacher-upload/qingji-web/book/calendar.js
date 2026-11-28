@@ -26,6 +26,7 @@
   const input = element('date'), trigger = element('date-trigger'), dialog = element('date-dialog');
   let visibleMonth = '';
   const inline = location.hostname.toLowerCase() === 'kirs.3628newyork.com' ? element('kirs-calendar') : null;
+  const monday = value => parse(value)?.getUTCDay() === 1;
   let previousDate = '', previousMinimum = '', shownAvailability = {}, reportedMonth = '';
   if (inline) {
     document.documentElement.classList.add('kirs-booking');
@@ -68,6 +69,8 @@
       const status = shownAvailability[value];
       const full = status === 'full';
       button.classList.toggle('full-date', full);
+      button.classList.toggle('busy-date', status === 'busy');
+      button.classList.toggle('quiet-date', status === 'quiet');
       button.classList.toggle('unavailable-date', status === 'closed' || status === 'unavailable');
       const label = dateLabel(value);
       button.setAttribute('aria-label', full ? label + (language().startsWith('zh') ? '，预约已满' : ', fully booked') : label);
@@ -97,7 +100,7 @@
     } else if (dialog.open) render();
   }
   function choose(value) {
-    if (!within(value, input.min, input.max)) return;
+    if (!within(value, input.min, input.max) || (inline && monday(value))) return;
     input.value = value;
     if (!inline) dialog.close();
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -111,7 +114,7 @@
     const lang = language();
     const currentToday = today();
     element('date-month').textContent = formatDate(visibleMonth, lang, { year: 'numeric', month: 'long' });
-    element('date-weekdays').replaceChildren(...Array.from({ length: 7 }, (_, index) => {
+    element('date-weekdays').replaceChildren(...Array.from({ length: 7 }, (_, index) => index).filter(index => !inline || index !== 1).map(index => {
       const label = document.createElement('span');
       label.textContent = formatDate(shiftDay('2026-11-15', index), lang, { weekday: 'short' });
       return label;
@@ -119,7 +122,7 @@
     const cells = monthDays(visibleMonth);
     const month = visibleMonth.slice(0, 7);
     const lastDay = shiftDay(shiftMonth(visibleMonth, 1), -1);
-    const dates = inline ? cells.slice(0, cells.indexOf(lastDay) + 1) : cells;
+    const dates = inline ? cells.slice(0, cells.indexOf(lastDay) + 1).filter(value => !monday(value)) : cells;
     const tabStop = dates.includes(focused) ? focused : dates.includes(input.value) && within(input.value, input.min, input.max) ? input.value : dates.find(value => within(value, input.min, input.max));
     element('date-days').replaceChildren(...dates.map(value => {
       if (inline && !value.startsWith(month)) {
@@ -182,6 +185,7 @@
     if (event.key === 'Home') next = shiftDay(value, -parse(value).getUTCDay());
     if (event.key === 'End') next = shiftDay(value, 6 - parse(value).getUTCDay());
     if (event.key === 'PageUp' || event.key === 'PageDown') next = shiftMonth(value, event.key === 'PageUp' ? -1 : 1);
+    if (inline && monday(next)) next = shiftDay(next, event.key === 'ArrowLeft' || event.key === 'End' ? -1 : 1);
     if (!next) return;
     event.preventDefault();
     if (!within(next, input.min, input.max)) return;

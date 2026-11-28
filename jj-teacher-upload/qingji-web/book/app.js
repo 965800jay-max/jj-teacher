@@ -104,6 +104,11 @@ function summary() {
   element('submit').textContent = editingAppointment ? 'Save appointment changes ↗' : 'Confirm appointment ↗';
   element('summary').textContent = service && selectedSlot ? `${service.name} · ${money(servicePrice(service))}\n${element('date').value} · ${timeLabel(selectedSlot.startsAt)} – ${timeLabel(selectedSlot.endsAt)} (New York)` : 'Choose a service and time to continue.';
 }
+function kirsDateStatus(result) {
+  if (result.calendarFull) return 'full';
+  if (typeof result.calendarCount !== 'number') return 'unavailable';
+  return result.calendarCount >= 5 ? 'busy' : 'quiet';
+}
 async function loadMonth(reset = false) {
   if (!kirsSite) return;
   const epoch = ++monthEpoch;
@@ -135,7 +140,7 @@ async function loadMonth(reset = false) {
       try {
         const result = await api('/slots?' + new URLSearchParams({ ...Object.fromEntries(params), date }));
         if (epoch !== monthEpoch) return;
-        monthDates[date] = result.calendarFull ? 'full' : result.slots.length ? 'available' : 'unavailable';
+        monthDates[date] = kirsDateStatus(result);
         window.BookingDatePicker.setAvailability(monthDates);
       } catch (error) {
         if (error.status === 401 || error.status === 429) return;
@@ -158,7 +163,7 @@ async function loadSlots(preserve = false) {
     const result = await api(`/slots?serviceId=${encodeURIComponent(service.id)}&date=${encodeURIComponent(date)}${editingAppointment ? `&appointmentId=${encodeURIComponent(editingAppointment.reference)}` : ''}`);
     if (epoch !== slotsEpoch) return;
     if (kirsSite && date.startsWith(window.BookingDatePicker.month())) {
-      monthDates[date] = result.calendarFull ? 'full' : result.slots.length ? 'available' : 'unavailable';
+      monthDates[date] = kirsDateStatus(result);
       window.BookingDatePicker.setAvailability(monthDates);
     }
     element('availability').textContent = kirsSite && result.calendarFull && !result.slots.length ? 'This date is fully booked. No appointments are currently available. Please choose another date.' : result.slots.length ? 'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.' : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';

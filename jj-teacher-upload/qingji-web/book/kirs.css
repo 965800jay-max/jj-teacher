@@ -89,3 +89,11 @@
   .kirs-booking :is(header, .card, .summary) { background: #17171a; }
   .kirs-booking :is(#access-dialog, #policy-dialog, #cancel-dialog, #kirs-time-dialog) { background: #19191c; }
 }
+
+.kirs-booking #date-days, .kirs-booking #date-weekdays { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.kirs-booking #date-days button.busy-date:not(:disabled) { color: #ffb063; }
+.kirs-booking #date-days button.quiet-date:not(:disabled) { color: #82dfa0; }
+.kirs-booking #date-days button[aria-pressed="true"]:is(.busy-date, .quiet-date):not(:disabled) {
+  background: #151517;
+  border-color: var(--kirs-gold);
+}
