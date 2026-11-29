@@ -57,15 +57,16 @@
 .kirs-booking .date-days button.today-date { background: #ffffff10; border-color: #ffffff40; color: #f4d1a0; }
 .kirs-booking .date-days button.adjacent-date:not([aria-pressed="true"]) { color: #afa7a0; }
 .kirs-booking .date-days button[aria-pressed="true"] { background: var(--kirs-gold); color: #18120d; }
-.kirs-booking #date-days button.full-date:not(:disabled),
+.kirs-booking #date-days button.full-date,
 .kirs-booking #date-days button.unavailable-date:not(:disabled) {
   background: #09090bb8;
   color: #aba49d;
 }
-.kirs-booking #date-days button.full-date:not(:disabled) {
+.kirs-booking #date-days button.full-date {
   color: #ff777d;
   border-color: #ff777d55;
 }
+.kirs-booking #date-days button.full-date:disabled { opacity: .85; }
 .kirs-booking #date-days button.full-date[aria-pressed="true"]:not(:disabled) { border-color: var(--kirs-gold); }
 .kirs-booking #kirs-time-trigger { width: 100%; margin-top: 12px; }
 #kirs-time-dialog {

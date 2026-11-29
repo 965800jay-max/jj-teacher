@@ -1649,17 +1649,17 @@ var BookingStore = class {
       today: nyParts().date
     };
   }
-  kirsCalendarState(owner, date, excludedId) {
+  kirsCalendarState(owner, date) {
     const midnight = nyInstant(date, "00:00");
     const nextMidnight = nyInstant(shiftBookingDate(date, 1), "00:00");
     const appointments = this.rows(
-      "SELECT starts_at, ends_at FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND id!=? AND starts_at<? AND ends_at>?",
+      "SELECT starts_at, ends_at FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND starts_at<? AND ends_at>?",
       owner,
-      excludedId,
       nextMidnight,
       midnight
     );
     const count = appointments.filter((row) => Number(row.starts_at) >= midnight).length;
+    if (count >= 9) return { full: true, count };
     const start = nyInstant(date, "11:00");
     const end = nyInstant(date, "19:00");
     for (let hour = start; hour <= end; hour += 36e5) {
@@ -1674,7 +1674,7 @@ var BookingStore = class {
     const service = excludedAppointment && !currentService ? excludedAppointment : this.rows("SELECT * FROM booking_services WHERE id=? AND owner_id=? AND active=1", serviceId, owner)[0];
     check2(service, "Service is unavailable.", 404);
     const hours = this.rows("SELECT * FROM booking_hours WHERE owner_id=? AND weekday=?", owner, bookingWeekday(date))[0];
-    const calendar = code2 === KIRS_PUBLIC_ID ? this.kirsCalendarState(owner, date, String(excludedAppointment?.id ?? "")) : void 0;
+    const calendar = code2 === KIRS_PUBLIC_ID ? this.kirsCalendarState(owner, date) : void 0;
     let calendarFull = calendar?.full;
     const calendarCount = calendar?.count;
     const slots = [];
@@ -1683,7 +1683,7 @@ var BookingStore = class {
       return { date, slots, availability: "closed", calendarFull, calendarCount, calendarStatus: calendarStatus2 };
     }
     let eligible = false;
-    let plannedStarts = 0, bookedStarts = 0, eligibleStarts = 0, eligibleBookedStarts = 0;
+    let plannedStarts = 0, plannedBlocked = 0, bookedStarts = 0, eligibleStarts = 0, eligibleBookedStarts = 0;
     const earlyStartClosed = now >= nyInstant(shiftBookingDate(date, -1), "21:00");
     const blocked = this.rows("SELECT occupied_start AS starts_at, occupied_end AS ends_at, 1 AS booked FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND id!=? AND occupied_start<? AND occupied_end>? UNION ALL SELECT starts_at,ends_at,0 AS booked FROM booking_time_off WHERE owner_id=? AND starts_at<? AND ends_at>?", owner, String(excludedAppointment?.id ?? ""), nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"), owner, nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"));
     const duration = Number(service.duration_minutes) * 6e4;
@@ -1703,20 +1703,22 @@ var BookingStore = class {
       const end = nyParts(occupiedEnd);
       if (start.date !== date || end.date !== date || start.time < String(hours.opens) || end.time > String(hours.closes)) continue;
       const overlaps = (row) => Number(row.starts_at) < occupiedEnd && Number(row.ends_at) > occupiedStart;
-      const booked = calendar && blocked.some((row) => row.booked && overlaps(row));
+      const isBlocked = blocked.some(overlaps);
+      const booked = calendar && isBlocked && blocked.some((row) => row.booked && overlaps(row));
       if (calendar && time >= "11:00" && time <= "19:00") {
         plannedStarts++;
+        if (isBlocked) plannedBlocked++;
         if (booked) bookedStarts++;
       }
       if (time === "11:00" && earlyStartClosed || startsAt < now + leadMinutes * 6e4) continue;
       eligible = true;
       eligibleStarts++;
       if (booked) eligibleBookedStarts++;
-      if (blocked.some(overlaps)) continue;
+      if (isBlocked) continue;
       slots.push({ startsAt, endsAt, time });
     }
     if (calendar && !slots.length) {
-      calendarFull = calendarFull || plannedStarts > 0 && bookedStarts === plannedStarts || eligibleStarts > 0 && eligibleBookedStarts === eligibleStarts;
+      calendarFull = calendarFull || bookedStarts > 0 && plannedBlocked === plannedStarts || eligibleStarts > 0 && eligibleBookedStarts === eligibleStarts;
     }
     const availability = slots.length ? "available" : eligible ? "full" : "unavailable";
     let calendarStatus;
@@ -1737,8 +1739,14 @@ var BookingStore = class {
     const excluded = appointmentId ? this.customerAppointment(code2, customerId, appointmentId) : void 0;
     if (excluded) this.checkCustomerChange(excluded, now);
     const dates = {};
-    for (let date = first < today ? today : first; date.slice(0, 7) === month && date <= last; date = shiftBookingDate(date, 1)) {
-      if (code2 === KIRS_PUBLIC_ID && bookingWeekday(date) === 1) continue;
+    const kirs = code2 === KIRS_PUBLIC_ID;
+    const owner = kirs ? this.publicOwner(code2) : void 0;
+    for (let date = kirs || first >= today ? first : today; date.slice(0, 7) === month && date <= last; date = shiftBookingDate(date, 1)) {
+      if (kirs && bookingWeekday(date) === 1) continue;
+      if (date < today) {
+        if (owner && this.kirsCalendarState(owner, date).full) dates[date] = "full";
+        continue;
+      }
       const result = this.publicSlots(code2, serviceId, date, now, excluded, !!excluded && serviceId !== excluded.service_id, excluded ? 1440 : 180);
       dates[date] = result.calendarStatus ?? result.availability;
     }
