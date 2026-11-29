@@ -101,5 +101,5 @@
 
 .kirs-booking #visit-address { padding: 20px; }
 .kirs-entrance-guide { margin: 16px auto 0; max-width: 320px; }
-.kirs-entrance-guide img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: center 70%; border-radius: 14px; }
+.kirs-entrance-guide img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: center 80%; border-radius: 14px; }
 .kirs-entrance-guide figcaption { margin-top: 10px; line-height: 1.6; font-size: 13px; color: var(--kirs-muted); }
