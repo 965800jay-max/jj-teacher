@@ -1270,6 +1270,7 @@ function validateCustomerImage(value) {
 // src/domain/bookingSites.ts
 var KIRS_PUBLIC_ID = "3552330955";
 var KIRS_HOST = "kirs.3628newyork.com";
+var KIRS_PUBLIC_START_TIMES = ["11:15", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "18:40"];
 var BOOKING_HOST_OWNERS = { [KIRS_HOST]: KIRS_PUBLIC_ID };
 
 // src/domain/booking.ts
@@ -1319,6 +1320,7 @@ function usd(cents) {
 function check2(value, message, status = 400) {
   if (!value) throw new ApiError(status, message);
 }
+var HOURLY_PUBLIC_START_TIMES = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`);
 var BookingStore = class {
   constructor(db) {
     this.db = db;
@@ -1659,13 +1661,12 @@ var BookingStore = class {
       midnight
     );
     const count = appointments.filter((row) => Number(row.starts_at) >= midnight).length;
-    if (count >= 9) return { full: true, count };
-    const start = nyInstant(date, "11:00");
-    const end = nyInstant(date, "19:00");
-    for (let hour = start; hour <= end; hour += 36e5) {
-      if (!appointments.some((row) => Number(row.starts_at) <= hour && Number(row.ends_at) > hour)) return { full: false, count };
-    }
-    return { full: true, count };
+    if (count >= KIRS_PUBLIC_START_TIMES.length) return { full: true, count };
+    const full = KIRS_PUBLIC_START_TIMES.every((time) => {
+      const instant = nyInstant(date, time);
+      return appointments.some((row) => Number(row.starts_at) <= instant && Number(row.ends_at) > instant);
+    });
+    return { full, count };
   }
   publicSlots(code2, serviceId, date, now = Date.now(), excludedAppointment, currentService = false, leadMinutes = 180) {
     const owner = this.publicOwner(code2);
@@ -1687,8 +1688,9 @@ var BookingStore = class {
     const earlyStartClosed = now >= nyInstant(shiftBookingDate(date, -1), "21:00");
     const blocked = this.rows("SELECT occupied_start AS starts_at, occupied_end AS ends_at, 1 AS booked FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND id!=? AND occupied_start<? AND occupied_end>? UNION ALL SELECT starts_at,ends_at,0 AS booked FROM booking_time_off WHERE owner_id=? AND starts_at<? AND ends_at>?", owner, String(excludedAppointment?.id ?? ""), nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"), owner, nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"));
     const duration = Number(service.duration_minutes) * 6e4;
-    for (let minute = 0; minute < 1440; minute += 60) {
-      const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+    const starts = calendar ? KIRS_PUBLIC_START_TIMES : HOURLY_PUBLIC_START_TIMES;
+    const earliestCutoffTime = calendar ? KIRS_PUBLIC_START_TIMES[0] : "11:00";
+    for (const time of starts) {
       if (time < String(hours.opens) || time >= String(hours.closes)) continue;
       let startsAt;
       try {
@@ -1705,12 +1707,12 @@ var BookingStore = class {
       const overlaps = (row) => Number(row.starts_at) < occupiedEnd && Number(row.ends_at) > occupiedStart;
       const isBlocked = blocked.some(overlaps);
       const booked = calendar && isBlocked && blocked.some((row) => row.booked && overlaps(row));
-      if (calendar && time >= "11:00" && time <= "19:00") {
+      if (calendar) {
         plannedStarts++;
         if (isBlocked) plannedBlocked++;
         if (booked) bookedStarts++;
       }
-      if (time === "11:00" && earlyStartClosed || startsAt < now + leadMinutes * 6e4) continue;
+      if (time === earliestCutoffTime && earlyStartClosed || startsAt < now + leadMinutes * 6e4) continue;
       eligible = true;
       eligibleStarts++;
       if (booked) eligibleBookedStarts++;

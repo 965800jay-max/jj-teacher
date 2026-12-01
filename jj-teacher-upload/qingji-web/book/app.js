@@ -26,10 +26,15 @@ let serviceOptions = [];
 function servicePrice(item) {
   return editingAppointment && item.id === editingAppointment.serviceId ? editingAppointment.priceCents : window.BookingPricing.priceOnDate(item, element('date').value);
 }
+function renderServicePrice(label, item) {
+  // Without a date, the Kirs catalog base price may differ from the appointment price.
+  label.hidden = kirsSite && !element('date').value;
+  label.textContent = label.hidden ? '' : money(servicePrice(item));
+}
 function refreshServicePrices() {
   for (const button of element('services').children) {
     const item = serviceOptions.find(option => option.id === button.dataset.serviceId);
-    if (item) button.querySelector('.service-price').textContent = money(servicePrice(item));
+    if (item) renderServicePrice(button.querySelector('.service-price'), item);
   }
 }
 let selectedSlot;
@@ -172,7 +177,16 @@ async function loadSlots(preserve = false) {
       monthDates[date] = kirsDateStatus(result);
       window.BookingDatePicker.setAvailability(monthDates);
     }
-    element('availability').textContent = kirsSite && kirsDateStatus(result) === 'full' && !result.slots.length ? 'This date is fully booked. No appointments are currently available. Please choose another date.' : result.slots.length ? 'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.' : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';
+    const availability = element('availability');
+    if (!result.slots.length) {
+      availability.textContent = kirsSite && kirsDateStatus(result) === 'full'
+        ? 'This date is fully booked. No appointments are currently available. Please choose another date.'
+        : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';
+    } else {
+      availability.textContent = kirsSite
+        ? 'Choose a start time. We’ll check availability again when you confirm.'
+        : 'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.';
+    }
     for (const slot of result.slots) {
       const button = document.createElement('button');
       button.type = 'button'; button.textContent = timeLabel(slot.startsAt); button.setAttribute('aria-pressed', 'false');
@@ -310,7 +324,7 @@ async function initialize(preloaded) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'service'; button.dataset.serviceId = item.id; button.setAttribute('aria-pressed', 'false');
       const title = document.createElement('span'); title.textContent = item.name;
       const detail = document.createElement('small'); detail.textContent = window.BookingDisplay.serviceDurationLabel(item); title.append(detail);
-      const price = document.createElement('span'); price.className = 'service-price'; price.textContent = money(servicePrice(item)); button.append(title, price);
+      const price = document.createElement('span'); price.className = 'service-price'; renderServicePrice(price, item); button.append(title, price);
       button.addEventListener('click', () => {
         if (submitting) return;
         service = item;

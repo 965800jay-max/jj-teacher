@@ -80,6 +80,7 @@
     'Save appointment changes ↗': '保存预约修改 ↗',
     'Checking availability…': '正在查询可预约时间…',
     'Appointments start on the hour. Choose a start time; availability is checked again when you confirm.': '预约从整点开始。请选择开始时间，确认时将再次核实时段。',
+    'Choose a start time. We’ll check availability again when you confirm.': '请选择开始时间，确认预约时会再次检查该时段。',
     'No available times on this date. Please choose another day. The shop may be closed or fully booked.': '当天暂无可预约时段，店铺可能休息或已约满，请选择其他日期。',
     'Please enter a valid phone number.': '请输入有效的手机号码。',
     'Confirming your appointment…': '正在确认您的预约…',
