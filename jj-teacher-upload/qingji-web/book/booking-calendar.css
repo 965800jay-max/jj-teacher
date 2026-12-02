@@ -1,0 +1,27 @@
+.inline-booking #booking-calendar .date-navigation { margin: 0 0 12px; }
+.inline-booking #date-month { text-align: left; order: -1; }
+.inline-booking #booking-calendar :is(#date-previous, #date-next) { width: 38px; min-height: 38px; }
+.inline-booking .booking-month-grid {
+  padding: 10px;
+  touch-action: pan-y pinch-zoom;
+  border: 1px solid #bcb5ac69;
+  border-radius: 20px;
+}
+.inline-booking #booking-time-trigger { width: 100%; margin-top: 12px; }
+#booking-time-dialog {
+  width: calc(100% - 28px);
+  max-width: 440px;
+  max-height: calc(100dvh - 25px);
+  padding: 21px;
+  margin: auto auto max(12px, env(safe-area-inset-bottom));
+  border-radius: 25px;
+  overflow: auto;
+}
+.booking-time-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.booking-time-heading h2 { margin: 0; outline: none; }
+.inline-booking #booking-time-close { width: 38px; min-height: 38px; padding: 0; border-radius: 50%; font-size: 24px; }
+#booking-time-date { margin: 6px 0; font-size: 13px; color: #68635d; }
+@media (max-width: 420px) {
+  .inline-booking #booking-calendar-card { padding: 16px; }
+  .inline-booking .booking-month-grid { padding: 7px; }
+}

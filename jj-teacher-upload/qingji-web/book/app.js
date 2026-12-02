@@ -3,6 +3,7 @@ const invitation = new URLSearchParams(location.hash.slice(1)).get('customerId')
 if (invitation !== null) history.replaceState(null, '', location.pathname + location.search);
 const element = id => document.getElementById(id);
 const kirsSite = location.hostname.toLowerCase() === 'kirs.3628newyork.com';
+const { inline: inlineCalendar, shop } = window.BookingDatePicker;
 const phoneInput = element('phone');
 const notesInput = element('notes');
 if (kirsSite) {
@@ -16,7 +17,6 @@ if (kirsSite) {
     input.remove();
   }
 }
-const shop = kirsSite ? '3552330955' : new URLSearchParams(location.search).get('shop') || '7629297118';
 if (shop === '3552330955') element('access-note').textContent = 'To help prevent unauthorized bookings and ensure a smooth experience for all clients, a Customer ID is required. Please contact Kirs to obtain your Customer ID. Thank you for your understanding.';
 document.querySelector('.brand').href = `/3628/book/?shop=${encodeURIComponent(shop)}`;
 const base = `/qingji/v1/public-booking/${encodeURIComponent(shop)}`;
@@ -52,14 +52,14 @@ let upcomingCount = 0;
 const accessDialog = element('access-dialog');
 const policyDialog = element('policy-dialog');
 const cancelDialog = element('cancel-dialog');
-const timeDialog = element('kirs-time-dialog');
-const timeTrigger = element('kirs-time-trigger');
+const timeDialog = element('booking-time-dialog');
+const timeTrigger = element('booking-time-trigger');
 let timeReturnFocus;
-if (kirsSite) {
+if (inlineCalendar) {
   timeDialog.hidden = false;
-  element('kirs-time-options').append(element('slots'), element('availability'));
+  element('booking-time-options').append(element('slots'), element('availability'));
   timeTrigger.addEventListener('click', () => openTimes(true));
-  element('kirs-time-close').addEventListener('click', () => timeDialog.close());
+  element('booking-time-close').addEventListener('click', () => timeDialog.close());
   timeDialog.addEventListener('close', () => {
     if (!customerCredential || accessDialog.open) return;
     (timeReturnFocus?.isConnected ? timeReturnFocus : timeTrigger).focus({ preventScroll: true });
@@ -75,7 +75,7 @@ if (kirsSite) {
 
 function refreshTimeDate() {
   const date = element('date').value;
-  element('kirs-time-date').textContent = window.BookingDatePicker.formatDate(date, document.documentElement.lang);
+  element('booking-time-date').textContent = window.BookingDatePicker.formatDate(date, document.documentElement.lang);
 }
 
 function openTimes(preserveSelection) {
@@ -83,7 +83,7 @@ function openTimes(preserveSelection) {
   timeReturnFocus = document.activeElement;
   refreshTimeDate();
   timeDialog.showModal();
-  element('kirs-time-title').focus();
+  element('booking-time-title').focus();
   void loadSlots(preserveSelection);
 }
 let pendingCancellation;
@@ -106,7 +106,7 @@ async function api(path, payload) {
   return data;
 }
 function summary() {
-  if (kirsSite) {
+  if (inlineCalendar) {
     timeTrigger.hidden = !service || !element('date').value;
     timeTrigger.textContent = selectedSlot ? timeLabel(selectedSlot.startsAt) : 'Choose a time';
   }
@@ -114,14 +114,14 @@ function summary() {
   element('submit').textContent = editingAppointment ? 'Save appointment changes ↗' : 'Confirm appointment ↗';
   element('summary').textContent = service && selectedSlot ? `${service.name} · ${money(servicePrice(service))}\n${element('date').value} · ${timeLabel(selectedSlot.startsAt)} – ${timeLabel(selectedSlot.endsAt)} (New York)` : 'Choose a service and time to continue.';
 }
-function kirsDateStatus(result) {
+function bookingDateStatus(result) {
   if (result.calendarStatus) return result.calendarStatus;
   if (result.calendarFull) return 'full';
   if (!result.slots.length || typeof result.calendarCount !== 'number') return 'unavailable';
   return result.calendarCount >= 5 ? 'busy' : 'quiet';
 }
 async function loadMonth(reset = false) {
-  if (!kirsSite) return;
+  if (!inlineCalendar) return;
   const epoch = ++monthEpoch;
   const month = window.BookingDatePicker.month();
   if (reset) {
@@ -151,7 +151,7 @@ async function loadMonth(reset = false) {
       try {
         const result = await api('/slots?' + new URLSearchParams({ ...Object.fromEntries(params), date }));
         if (epoch !== monthEpoch) return;
-        monthDates[date] = kirsDateStatus(result);
+        monthDates[date] = bookingDateStatus(result);
         window.BookingDatePicker.setAvailability(monthDates);
       } catch (error) {
         if (error.status === 401 || error.status === 429) return;
@@ -173,13 +173,13 @@ async function loadSlots(preserve = false) {
   try {
     const result = await api(`/slots?serviceId=${encodeURIComponent(service.id)}&date=${encodeURIComponent(date)}${editingAppointment ? `&appointmentId=${encodeURIComponent(editingAppointment.reference)}` : ''}`);
     if (epoch !== slotsEpoch) return;
-    if (kirsSite && date.startsWith(window.BookingDatePicker.month())) {
-      monthDates[date] = kirsDateStatus(result);
+    if (inlineCalendar && date.startsWith(window.BookingDatePicker.month())) {
+      monthDates[date] = bookingDateStatus(result);
       window.BookingDatePicker.setAvailability(monthDates);
     }
     const availability = element('availability');
     if (!result.slots.length) {
-      availability.textContent = kirsSite && kirsDateStatus(result) === 'full'
+      availability.textContent = inlineCalendar && bookingDateStatus(result) === 'full'
         ? 'This date is fully booked. No appointments are currently available. Please choose another date.'
         : 'No available times on this date. Please choose another day. The shop may be closed or fully booked.';
     } else {
@@ -195,7 +195,7 @@ async function loadSlots(preserve = false) {
         selectedSlot = slot;
         for (const other of element('slots').children) { other.classList.remove('selected'); other.setAttribute('aria-pressed', 'false'); }
         button.classList.add('selected'); button.setAttribute('aria-pressed', 'true'); summary();
-        if (kirsSite && timeDialog.open) {
+        if (inlineCalendar && timeDialog.open) {
           timeReturnFocus = timeTrigger;
           timeDialog.close();
         }
@@ -207,7 +207,7 @@ async function loadSlots(preserve = false) {
   } catch (error) { if (epoch === slotsEpoch) element('availability').textContent = error.message; }
 }
 element('date').addEventListener('change', () => {
-  if (kirsSite && customerCredential && service && !submitting && !timeDialog.open) openTimes(false);
+  if (inlineCalendar && customerCredential && service && !submitting && !timeDialog.open) openTimes(false);
   else void loadSlots();
 });
 element('booking-form').addEventListener('submit', event => {

@@ -1,0 +1,50 @@
+:root.jay-booking {
+  background: #eeebe7;
+  --glass: #ffffff7d;
+  --glass-edge: #ffffffbf;
+}
+.jay-booking body::before {
+  background: #eeebe7 url('/3628/book/jay-background.png') center / cover no-repeat;
+}
+.jay-booking header, .jay-booking .card, .jay-booking .summary {
+  -webkit-backdrop-filter: blur(7px) saturate(105%);
+  backdrop-filter: blur(7px) saturate(105%);
+}
+.jay-booking #access-dialog::backdrop {
+  background: #6960571a;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.jay-booking .booking-month-grid { background: #fff4; }
+.jay-booking #date-days button { border-radius: 12px; }
+.jay-booking #date-days button[aria-pressed="true"] {
+  color: #24221f;
+  background: #fff;
+  border-color: #8d8377;
+  box-shadow: none;
+}
+.jay-booking #date-days button.quiet-date { color: #17583a; background: #c4ead877; }
+.jay-booking #date-days button.busy-date { color: #8d420f; background: #f8d4ad9c; }
+.jay-booking #date-days button.full-date { color: #a51e2d; background: #f7c3c9a0; }
+.jay-booking #date-days button.full-date:disabled { opacity: .85; }
+.jay-booking #date-days button.unavailable-date:not(:disabled) { color: #66615b; background: #d5d1ca48; }
+.jay-booking #booking-time-dialog {
+  color: #26231e;
+  border: 1px solid #fffc;
+  background: #f8f5f0f0;
+  box-shadow: 0 24px 70px #382f2547, inset 0 1px 0 #fff;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.jay-booking #booking-time-dialog::backdrop {
+  background: #423b3359;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .jay-booking :is(header, .card, .summary, .booking-month-grid, #booking-time-dialog) {
+    background: #f8f5f0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

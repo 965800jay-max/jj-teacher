@@ -37,7 +37,7 @@
 .kirs-booking :is(button,input,textarea):focus-visible { outline-color: var(--kirs-gold); }
 .kirs-booking :is(input,textarea)::placeholder, .kirs-booking #access-dialog input::placeholder { color: #b7aea5; }
 .kirs-booking #access-dialog input:focus-visible { background: #252326; }
-.kirs-booking :is(#access-dialog, #policy-dialog, #cancel-dialog, #kirs-time-dialog) {
+.kirs-booking :is(#access-dialog, #policy-dialog, #cancel-dialog, #booking-time-dialog) {
   background: rgba(22, 21, 24, .91);
   border: 1px solid #ffffff44;
   color: #f4f0eb;
@@ -45,13 +45,10 @@
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
-.kirs-booking :is(#access-dialog, #policy-dialog, #cancel-dialog, #kirs-time-dialog)::backdrop { background: #08080967; }
+.kirs-booking :is(#access-dialog, #policy-dialog, #cancel-dialog, #booking-time-dialog)::backdrop { background: #08080967; }
 .kirs-booking :is(#access-dialog .access-note, #access-error, #policy-description, #policy-back, #cancel-description, #cancel-back, #cancel-error) { color: var(--kirs-muted); }
 .kirs-booking .visit-address { background: #ffffff0c; border-color: #ffffff34; box-shadow: none; }
-.kirs-booking #kirs-calendar .date-navigation { margin: 0 0 12px; }
-.kirs-booking #date-month { text-align: left; order: -1; }
-.kirs-booking #kirs-calendar :is(#date-previous,#date-next) { width: 38px; min-height: 38px; }
-.kirs-month-grid { padding: 10px; touch-action: pan-y pinch-zoom; border: 1px solid #ffffff43; border-radius: 20px; background: #0d0e1038; }
+.kirs-booking .booking-month-grid { border-color: #ffffff43; background: #0d0e1038; }
 .kirs-booking .date-weekdays { color: var(--kirs-muted); }
 .kirs-booking .date-days button { border-radius: 12px; background: transparent; color: #f4f0eb; border-color: transparent; box-shadow: none; }
 .kirs-booking .date-days button.today-date { background: #ffffff10; border-color: #ffffff40; color: #f4d1a0; }
@@ -68,27 +65,10 @@
 }
 .kirs-booking #date-days button.full-date:disabled { opacity: .85; }
 .kirs-booking #date-days button.full-date[aria-pressed="true"]:not(:disabled) { border-color: var(--kirs-gold); }
-.kirs-booking #kirs-time-trigger { width: 100%; margin-top: 12px; }
-#kirs-time-dialog {
-  width: calc(100% - 28px);
-  max-width: 440px;
-  max-height: calc(100dvh - 25px);
-  padding: 21px;
-  margin: auto auto max(12px, env(safe-area-inset-bottom));
-  border-radius: 25px;
-  overflow: auto;
-}
-.kirs-time-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.kirs-time-heading h2 { margin: 0; outline: none; }
-.kirs-booking #kirs-time-close { width: 38px; min-height: 38px; padding: 0; border-radius: 50%; font-size: 24px; }
-#kirs-time-date { margin: 6px 0; font-size: 13px; color: var(--kirs-muted); }
-@media (max-width: 420px) {
-  .kirs-booking #kirs-calendar-card { padding: 16px; }
-  .kirs-month-grid { padding: 7px; }
-}
+.kirs-booking #booking-time-date { color: var(--kirs-muted); }
 @media (prefers-reduced-transparency: reduce) {
   .kirs-booking :is(header, .card, .summary) { background: #17171a; }
-  .kirs-booking :is(#access-dialog, #policy-dialog, #cancel-dialog, #kirs-time-dialog) { background: #19191c; }
+  .kirs-booking :is(#access-dialog, #policy-dialog, #cancel-dialog, #booking-time-dialog) { background: #19191c; }
 }
 
 .kirs-booking #date-days, .kirs-booking #date-weekdays { grid-template-columns: repeat(6, minmax(0, 1fr)); }

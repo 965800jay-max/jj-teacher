@@ -25,16 +25,19 @@
   const element = id => document.getElementById(id);
   const input = element('date'), trigger = element('date-trigger'), dialog = element('date-dialog');
   let visibleMonth = '';
-  const inline = location.hostname.toLowerCase() === 'kirs.3628newyork.com' ? element('kirs-calendar') : null;
+  const kirs = location.hostname.toLowerCase() === 'kirs.3628newyork.com';
+  const shop = kirs ? '3552330955' : new URLSearchParams(location.search).get('shop') || '7629297118';
+  const jay = shop === '7629297118';
+  const inline = kirs || jay ? element('booking-calendar') : null;
   const monday = value => parse(value)?.getUTCDay() === 1;
   let previousDate = '', previousMinimum = '', shownAvailability = {}, reportedMonth = '';
   if (inline) {
-    document.documentElement.classList.add('kirs-booking');
-    document.querySelector('meta[name="theme-color"]').content = '#0d0e10';
+    document.documentElement.classList.add('inline-booking', kirs ? 'kirs-booking' : 'jay-booking');
+    if (kirs) document.querySelector('meta[name="theme-color"]').content = '#0d0e10';
     trigger.hidden = true;
     document.querySelector('label[for="date-trigger"]').hidden = true;
     const frame = document.createElement('div');
-    frame.className = 'kirs-month-grid';
+    frame.className = 'booking-month-grid';
     frame.append(element('date-weekdays'), element('date-days'));
     inline.append(dialog.querySelector('.date-navigation'), frame);
     inline.hidden = false;
@@ -100,7 +103,7 @@
     } else if (dialog.open) render();
   }
   function choose(value) {
-    if (!within(value, input.min, input.max) || (inline && monday(value))) return;
+    if (!within(value, input.min, input.max) || (kirs && monday(value))) return;
     input.value = value;
     if (!inline) dialog.close();
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -114,7 +117,7 @@
     const lang = language();
     const currentToday = today();
     element('date-month').textContent = formatDate(visibleMonth, lang, { year: 'numeric', month: 'long' });
-    element('date-weekdays').replaceChildren(...Array.from({ length: 7 }, (_, index) => index).filter(index => !inline || index !== 1).map(index => {
+    element('date-weekdays').replaceChildren(...Array.from({ length: 7 }, (_, index) => index).filter(index => !kirs || index !== 1).map(index => {
       const label = document.createElement('span');
       label.textContent = formatDate(shiftDay('2026-11-15', index), lang, { weekday: 'short' });
       return label;
@@ -122,7 +125,7 @@
     const cells = monthDays(visibleMonth);
     const month = visibleMonth.slice(0, 7);
     const lastDay = shiftDay(shiftMonth(visibleMonth, 1), -1);
-    const dates = inline ? cells.slice(0, cells.indexOf(lastDay) + 1).filter(value => !monday(value)) : cells;
+    const dates = inline ? cells.slice(0, cells.indexOf(lastDay) + 1).filter(value => !kirs || !monday(value)) : cells;
     const tabStop = dates.includes(focused) ? focused : dates.includes(input.value) && within(input.value, input.min, input.max) ? input.value : dates.find(value => within(value, input.min, input.max));
     element('date-days').replaceChildren(...dates.map(value => {
       if (inline && !value.startsWith(month)) {
@@ -185,13 +188,13 @@
     if (event.key === 'Home') next = shiftDay(value, -parse(value).getUTCDay());
     if (event.key === 'End') next = shiftDay(value, 6 - parse(value).getUTCDay());
     if (event.key === 'PageUp' || event.key === 'PageDown') next = shiftMonth(value, event.key === 'PageUp' ? -1 : 1);
-    if (inline && monday(next)) next = shiftDay(next, event.key === 'ArrowLeft' || event.key === 'End' ? -1 : 1);
+    if (kirs && monday(next)) next = shiftDay(next, event.key === 'ArrowLeft' || event.key === 'End' ? -1 : 1);
     if (!next) return;
     event.preventDefault();
     if (!within(next, input.min, input.max)) return;
     visibleMonth = next.slice(0, 7) + '-01'; render();
     element('date-days').querySelector(`[data-date="${next}"]`)?.focus();
   });
-  window.BookingDatePicker = { refresh, formatDate, setAvailability, month: () => visibleMonth.slice(0, 7), close: () => { if (dialog.open) dialog.close(); } };
+  window.BookingDatePicker = { inline: !!inline, shop, refresh, formatDate, setAvailability, month: () => visibleMonth.slice(0, 7), close: () => { if (dialog.open) dialog.close(); } };
   refresh();
 })();
