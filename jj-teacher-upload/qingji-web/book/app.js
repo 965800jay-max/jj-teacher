@@ -6,12 +6,14 @@ const kirsSite = location.hostname.toLowerCase() === 'kirs.3628newyork.com';
 const { inline: inlineCalendar, shop } = window.BookingDatePicker;
 const phoneInput = element('phone');
 const notesInput = element('notes');
-if (kirsSite) {
+if (inlineCalendar) {
   const address = element('visit-address');
   address.classList.add('card');
   address.querySelector('.directions').remove();
-  address.append(element('kirs-entrance-guide').content.cloneNode(true));
+  address.append(element('entrance-guide').content.cloneNode(true));
   document.querySelector('#content > footer').before(address);
+}
+if (kirsSite) {
   for (const input of [phoneInput, notesInput]) {
     for (const label of [...input.labels]) label.remove();
     input.remove();

@@ -25,3 +25,8 @@
   .inline-booking #booking-calendar-card { padding: 16px; }
   .inline-booking .booking-month-grid { padding: 7px; }
 }
+
+.inline-booking #visit-address { padding: 20px; }
+.entrance-guide { margin: 16px auto 0; max-width: 320px; }
+.entrance-guide img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: center 80%; border-radius: 14px; }
+.entrance-guide figcaption { margin-top: 10px; line-height: 1.6; font-size: 13px; color: var(--kirs-muted, #625b54); }
