@@ -1270,8 +1270,10 @@ function validateCustomerImage(value) {
 // src/domain/bookingSites.ts
 var KIRS_PUBLIC_ID = "3552330955";
 var KIRS_HOST = "kirs.3628newyork.com";
-var KIRS_PUBLIC_START_TIMES = ["11:15", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "18:40"];
-var BOOKING_HOST_OWNERS = { [KIRS_HOST]: KIRS_PUBLIC_ID };
+var KRIS_HOST = "kris.3628newyork.com";
+var KIRS_PARALLEL_START_TIMES = ["18:00", "18:40"];
+var KIRS_PUBLIC_START_TIMES = ["11:15", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", ...KIRS_PARALLEL_START_TIMES];
+var BOOKING_HOST_OWNERS = { [KIRS_HOST]: KIRS_PUBLIC_ID, [KRIS_HOST]: KIRS_PUBLIC_ID };
 
 // src/domain/booking.ts
 var BOOKING_ZONE = "America/New_York";
@@ -1322,6 +1324,17 @@ function check2(value, message, status = 400) {
 }
 var JAY_PUBLIC_ID = "7629297118";
 var HOURLY_PUBLIC_START_TIMES = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`);
+var KIRS_PARALLEL_OVERLAP = `EXISTS (SELECT 1 FROM users WHERE id=NEW.owner_id AND public_id='${KIRS_PUBLIC_ID}') AND EXISTS (
+  SELECT 1 FROM booking_kirs_parallel_starts
+  WHERE early_at = min(NEW.starts_at, booking_appointments.starts_at)
+    AND late_at = max(NEW.starts_at, booking_appointments.starts_at)
+)`;
+function kirsParallelStarts(date) {
+  return [nyInstant(date, KIRS_PARALLEL_START_TIMES[0]), nyInstant(date, KIRS_PARALLEL_START_TIMES[1])];
+}
+function kirsStartsCanOverlap(left, right, pair) {
+  return Math.min(left, right) === pair[0] && Math.max(left, right) === pair[1];
+}
 var BookingStore = class {
   constructor(db) {
     this.db = db;
@@ -1357,14 +1370,15 @@ var BookingStore = class {
       CREATE TABLE IF NOT EXISTS booking_customer_photos (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES booking_customers(id), owner_id TEXT NOT NULL REFERENCES booking_owners(user_id), data_url TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS booking_customer_photo_lookup ON booking_customer_photos(owner_id,customer_id);
       CREATE INDEX IF NOT EXISTS booking_time_off_range ON booking_time_off(owner_id,starts_at,ends_at);
+      CREATE TABLE IF NOT EXISTS booking_kirs_parallel_starts (early_at INTEGER PRIMARY KEY, late_at INTEGER NOT NULL CHECK(late_at - early_at = 2400000));
       DROP TRIGGER IF EXISTS booking_no_overlap_insert;
       DROP TRIGGER IF EXISTS booking_no_overlap_update;
       CREATE TRIGGER booking_no_overlap_insert BEFORE INSERT ON booking_appointments WHEN NEW.status!='cancelled' BEGIN
-        SELECT RAISE(ABORT,'BOOKING_CONFLICT') WHERE EXISTS(SELECT 1 FROM booking_appointments WHERE owner_id=NEW.owner_id AND status!='cancelled' AND occupied_start<NEW.ends_at+NEW.buffer_after*60000 AND occupied_end>NEW.starts_at-NEW.buffer_before*60000)
+        SELECT RAISE(ABORT,'BOOKING_CONFLICT') WHERE EXISTS(SELECT 1 FROM booking_appointments WHERE owner_id=NEW.owner_id AND status!='cancelled' AND occupied_start<NEW.ends_at+NEW.buffer_after*60000 AND occupied_end>NEW.starts_at-NEW.buffer_before*60000 AND NOT (${KIRS_PARALLEL_OVERLAP}))
           OR EXISTS(SELECT 1 FROM booking_time_off WHERE owner_id=NEW.owner_id AND starts_at<NEW.ends_at+NEW.buffer_after*60000 AND ends_at>NEW.starts_at-NEW.buffer_before*60000);
       END;
       CREATE TRIGGER booking_no_overlap_update BEFORE UPDATE ON booking_appointments WHEN NEW.status!='cancelled' BEGIN
-        SELECT RAISE(ABORT,'BOOKING_CONFLICT') WHERE EXISTS(SELECT 1 FROM booking_appointments WHERE id!=OLD.id AND owner_id=NEW.owner_id AND status!='cancelled' AND occupied_start<NEW.ends_at+NEW.buffer_after*60000 AND occupied_end>NEW.starts_at-NEW.buffer_before*60000)
+        SELECT RAISE(ABORT,'BOOKING_CONFLICT') WHERE EXISTS(SELECT 1 FROM booking_appointments WHERE id!=OLD.id AND owner_id=NEW.owner_id AND status!='cancelled' AND occupied_start<NEW.ends_at+NEW.buffer_after*60000 AND occupied_end>NEW.starts_at-NEW.buffer_before*60000 AND NOT (${KIRS_PARALLEL_OVERLAP}))
           OR EXISTS(SELECT 1 FROM booking_time_off WHERE owner_id=NEW.owner_id AND starts_at<NEW.ends_at+NEW.buffer_after*60000 AND ends_at>NEW.starts_at-NEW.buffer_before*60000);
       END;
       CREATE TRIGGER IF NOT EXISTS booking_time_off_insert BEFORE INSERT ON booking_time_off BEGIN
@@ -1630,6 +1644,10 @@ var BookingStore = class {
       const end = nyParts(input.endsAt + after * 6e4);
       const hours = this.rows("SELECT * FROM booking_hours WHERE owner_id=? AND weekday=?", owner, bookingWeekday(start.date))[0];
       check2(manual || hours.configured && !hours.closed && start.date === end.date && start.time >= String(hours.opens) && end.time <= String(hours.closes), "\u8BE5\u65F6\u95F4\u4E0D\u5728\u5DF2\u8BBE\u7F6E\u7684\u8425\u4E1A\u65F6\u95F4\u5185\uFF08\u542B\u670D\u52A1\u7F13\u51B2\uFF09\u3002");
+      const localStart = nyParts(input.startsAt);
+      if ((localStart.time === KIRS_PARALLEL_START_TIMES[0] || localStart.time === KIRS_PARALLEL_START_TIMES[1]) && this.rows("SELECT 1 FROM users WHERE id=? AND public_id=?", owner, KIRS_PUBLIC_ID).length) {
+        this.run("INSERT OR IGNORE INTO booking_kirs_parallel_starts(early_at,late_at) VALUES (?,?)", ...kirsParallelStarts(localStart.date));
+      }
       const args = [input.serviceId, sameService ? String(old.service_name) : String(serviceRow.name), input.customerName.trim(), input.phone.trim(), input.startsAt, input.endsAt, duration, before, after, input.priceCents, input.notes.trim(), input.status, Date.now()];
       if (old) this.run("UPDATE booking_appointments SET service_id=?,service_name=?,customer_name=?,phone=?,starts_at=?,ends_at=?,duration_minutes=?,buffer_before=?,buffer_after=?,price_cents=?,notes=?,status=?,updated_at=?,revision=revision+1 WHERE id=? AND owner_id=?", ...args, id, owner);
       else this.run("INSERT INTO booking_appointments(service_id,service_name,customer_name,phone,starts_at,ends_at,duration_minutes,buffer_before,buffer_after,price_cents,notes,status,updated_at,id,owner_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", ...args, id, owner, Date.now());
@@ -1652,7 +1670,7 @@ var BookingStore = class {
       today: nyParts().date
     };
   }
-  publicCalendarState(owner, date, kirs) {
+  publicCalendarState(owner, date, parallelStarts) {
     const midnight = nyInstant(date, "00:00");
     const nextMidnight = nyInstant(shiftBookingDate(date, 1), "00:00");
     const appointments = this.rows(
@@ -1663,9 +1681,9 @@ var BookingStore = class {
     );
     const count = appointments.filter((row) => Number(row.starts_at) >= midnight).length;
     if (count >= 9) return { full: true, count };
-    const full = kirs && KIRS_PUBLIC_START_TIMES.every((time) => {
+    const full = !!parallelStarts && KIRS_PUBLIC_START_TIMES.every((time) => {
       const instant = nyInstant(date, time);
-      return appointments.some((row) => Number(row.starts_at) <= instant && Number(row.ends_at) > instant);
+      return appointments.some((row) => Number(row.starts_at) <= instant && Number(row.ends_at) > instant && !kirsStartsCanOverlap(Number(row.starts_at), instant, parallelStarts));
     });
     return { full, count };
   }
@@ -1677,7 +1695,8 @@ var BookingStore = class {
     check2(service, "Service is unavailable.", 404);
     const hours = this.rows("SELECT * FROM booking_hours WHERE owner_id=? AND weekday=?", owner, bookingWeekday(date))[0];
     const kirs = code2 === KIRS_PUBLIC_ID;
-    const calendar = kirs || code2 === JAY_PUBLIC_ID ? this.publicCalendarState(owner, date, kirs) : void 0;
+    const parallelStarts = kirs ? kirsParallelStarts(date) : void 0;
+    const calendar = kirs || code2 === JAY_PUBLIC_ID ? this.publicCalendarState(owner, date, parallelStarts) : void 0;
     let calendarFull = calendar?.full;
     const calendarCount = calendar?.count;
     const slots = [];
@@ -1688,7 +1707,7 @@ var BookingStore = class {
     let eligible = false;
     let plannedStarts = 0, plannedBlocked = 0, bookedStarts = 0, eligibleStarts = 0, eligibleBookedStarts = 0;
     const earlyStartClosed = now >= nyInstant(shiftBookingDate(date, -1), "21:00");
-    const blocked = this.rows("SELECT occupied_start AS starts_at, occupied_end AS ends_at, 1 AS booked FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND id!=? AND occupied_start<? AND occupied_end>? UNION ALL SELECT starts_at,ends_at,0 AS booked FROM booking_time_off WHERE owner_id=? AND starts_at<? AND ends_at>?", owner, String(excludedAppointment?.id ?? ""), nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"), owner, nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"));
+    const blocked = this.rows("SELECT occupied_start AS starts_at, occupied_end AS ends_at, booking_appointments.starts_at AS appointment_start, 1 AS booked FROM booking_appointments WHERE owner_id=? AND status!='cancelled' AND id!=? AND occupied_start<? AND occupied_end>? UNION ALL SELECT starts_at,ends_at,NULL AS appointment_start,0 AS booked FROM booking_time_off WHERE owner_id=? AND starts_at<? AND ends_at>?", owner, String(excludedAppointment?.id ?? ""), nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"), owner, nyInstant(shiftBookingDate(date, 1), "00:00"), nyInstant(date, "00:00"));
     const duration = Number(service.duration_minutes) * 6e4;
     const starts = kirs ? KIRS_PUBLIC_START_TIMES : HOURLY_PUBLIC_START_TIMES;
     const earliestCutoffTime = kirs ? KIRS_PUBLIC_START_TIMES[0] : "11:00";
@@ -1706,7 +1725,7 @@ var BookingStore = class {
       const start = nyParts(occupiedStart);
       const end = nyParts(occupiedEnd);
       if (start.date !== date || end.date !== date || start.time < String(hours.opens) || end.time > String(hours.closes)) continue;
-      const overlaps = (row) => Number(row.starts_at) < occupiedEnd && Number(row.ends_at) > occupiedStart;
+      const overlaps = (row) => Number(row.starts_at) < occupiedEnd && Number(row.ends_at) > occupiedStart && !(parallelStarts && row.booked && kirsStartsCanOverlap(Number(row.appointment_start), startsAt, parallelStarts));
       const isBlocked = blocked.some(overlaps);
       const booked = calendar && isBlocked && blocked.some((row) => row.booked && overlaps(row));
       if (calendar) {
@@ -1748,7 +1767,7 @@ var BookingStore = class {
     for (let date = owner || first >= today ? first : today; date.slice(0, 7) === month && date <= last; date = shiftBookingDate(date, 1)) {
       if (kirs && bookingWeekday(date) === 1) continue;
       if (date < today) {
-        if (owner && this.publicCalendarState(owner, date, kirs).full) dates[date] = "full";
+        if (owner && this.publicCalendarState(owner, date, kirs ? kirsParallelStarts(date) : void 0).full) dates[date] = "full";
         continue;
       }
       const result = this.publicSlots(code2, serviceId, date, now, excluded, !!excluded && serviceId !== excluded.service_id, excluded ? 1440 : 180);
@@ -15497,7 +15516,8 @@ function handle(request, response) {
     const hasCustomerCodes = ["encrypted_code", "channel", "deleted_at"].every((column) => customerColumns.includes(column));
     const hasNoShowPolicy = store.database.prepare("PRAGMA table_info(booking_customer_cards)").all().some((column) => column.name === "unlocked_count");
     const hasScheduledPrices = !!store.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='booking_service_prices'").get();
-    if (!hasScheduledPrices || !hasNoShowPolicy || !store.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='booking_income_tips'").get() || !store.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='booking_customer_cards'").get() || !store.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='booking_mail_outbox'").get() || !hasCustomerCodes || !store.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='booking_income'").get()) {
+    const hasParallelStarts = !!store.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='booking_kirs_parallel_starts'").get();
+    if (!hasParallelStarts || !hasScheduledPrices || !hasNoShowPolicy || !store.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='booking_income_tips'").get() || !store.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='booking_customer_cards'").get() || !store.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='booking_mail_outbox'").get() || !hasCustomerCodes || !store.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='booking_income'").get()) {
       const backup = `${databasePath}.before-booking-${Date.now()}.bak`;
       store.database.exec(`VACUUM INTO '${backup.replaceAll("'", "''")}'`);
       (0, import_node_fs5.chmodSync)(backup, 384);
@@ -15512,7 +15532,7 @@ function handle(request, response) {
       console.log(`3628 booking: owner ${code2} configured=${!!owner}`);
     }
     mounted = createSyncServer(store, {
-      allowedOrigins: [...String(process.env.QINGJI_ALLOWED_ORIGINS ?? "https://jj-teacher.onrender.com,https://3628newyork.com,https://www.3628newyork.com,http://localhost:8090,http://localhost:8093").split(",").map((origin) => origin.trim()).filter(Boolean), `https://${KIRS_HOST}`],
+      allowedOrigins: [...String(process.env.QINGJI_ALLOWED_ORIGINS ?? "https://jj-teacher.onrender.com,https://3628newyork.com,https://www.3628newyork.com,http://localhost:8090,http://localhost:8093").split(",").map((origin) => origin.trim()).filter(Boolean), ...Object.keys(BOOKING_HOST_OWNERS).map((host) => `https://${host}`)],
       bookingHostOwners: BOOKING_HOST_OWNERS,
       trustProxy: true,
       booking

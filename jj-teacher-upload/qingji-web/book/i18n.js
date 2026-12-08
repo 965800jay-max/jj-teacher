@@ -18,7 +18,7 @@
     'Find us': '店铺地址',
     'Enter through the door marked by the red arrow. Take the lobby elevator to the fifth floor.': '从照片中红箭头指向的门进入，乘大厅电梯到 5 楼。',
     'Note: There is a massage shop on the ground floor. Take the elevator in the lobby and press 5 to go directly to the fifth floor.': '到店指引：大楼一层是按摩店，大厅有直达电梯，请按 5 层。',
-    'To help prevent unauthorized bookings and ensure a smooth experience for all clients, a Customer ID is required. Please contact Kirs to obtain your Customer ID. Thank you for your understanding.': '为减少无效预约并保障每位客户的预约体验，预约前需输入客户 ID。请联系 Kirs 获取您的 Customer ID。感谢您的理解与配合。',
+    'To help prevent unauthorized bookings and ensure a smooth experience for all clients, a Customer ID is required. Please contact Kris to obtain your Customer ID. Thank you for your understanding.': '为减少无效预约并保障每位客户的预约体验，预约前需输入客户 ID。请联系 Kris 获取您的 Customer ID。感谢您的理解与配合。',
     'To help prevent unauthorized bookings and ensure a smooth experience for all clients, a Customer ID is required. Please contact Jay to obtain your Customer ID. Thank you for your understanding.': '为减少无效预约并保障每位客户的预约体验，预约前需输入客户 ID。请联系 Jay 获取您的 Customer ID。感谢您的理解与配合。',
     'You’ll receive a confirmation email once your appointment is booked.': '预约成功后，您将收到预约确认邮件。',
     'Cancel appointment': '取消预约',

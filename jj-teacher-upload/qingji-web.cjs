@@ -3,7 +3,7 @@ const path = require('node:path');
 
 function redirectBookingHome(request, response) {
   const hostname = String(request.headers.host || '').split(':')[0].toLowerCase();
-  if (!['3628newyork.com', 'www.3628newyork.com', 'kirs.3628newyork.com'].includes(hostname)) return false;
+  if (!['3628newyork.com', 'www.3628newyork.com', 'kirs.3628newyork.com', 'kris.3628newyork.com'].includes(hostname)) return false;
   let url;
   try { url = new URL(request.url, 'http://localhost'); } catch { return false; }
   if (!['/', '/index.html'].includes(url.pathname)) return false;

@@ -25,7 +25,7 @@
   const element = id => document.getElementById(id);
   const input = element('date'), trigger = element('date-trigger'), dialog = element('date-dialog');
   let visibleMonth = '';
-  const kirs = location.hostname.toLowerCase() === 'kirs.3628newyork.com';
+  const kirs = ['kirs.3628newyork.com', 'kris.3628newyork.com'].includes(location.hostname.toLowerCase());
   const shop = kirs ? '3552330955' : new URLSearchParams(location.search).get('shop') || '7629297118';
   const jay = shop === '7629297118';
   const inline = kirs || jay ? element('booking-calendar') : null;
@@ -195,6 +195,6 @@
     visibleMonth = next.slice(0, 7) + '-01'; render();
     element('date-days').querySelector(`[data-date="${next}"]`)?.focus();
   });
-  window.BookingDatePicker = { inline: !!inline, shop, refresh, formatDate, setAvailability, month: () => visibleMonth.slice(0, 7), close: () => { if (dialog.open) dialog.close(); } };
+  window.BookingDatePicker = { inline: !!inline, kirsSite: kirs, shop, refresh, formatDate, setAvailability, month: () => visibleMonth.slice(0, 7), close: () => { if (dialog.open) dialog.close(); } };
   refresh();
 })();
