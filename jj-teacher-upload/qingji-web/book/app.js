@@ -1,8 +1,22 @@
 'use strict';
 const invitation = new URLSearchParams(location.hash.slice(1)).get('customerId');
-if (invitation !== null) history.replaceState(null, '', location.pathname + location.search);
 const element = id => document.getElementById(id);
 const { inline: inlineCalendar, kirsSite, shop } = window.BookingDatePicker;
+const customerSessionKey = `3628:booking-customer:${shop}`;
+function readCustomerSession() {
+  try { return sessionStorage.getItem(customerSessionKey); } catch { return null; }
+}
+function saveCustomerSession(code) {
+  try {
+    if (code) sessionStorage.setItem(customerSessionKey, code);
+    else sessionStorage.removeItem(customerSessionKey);
+  } catch { /* Booking also works in browsers that block storage. */ }
+}
+function clearInvitation() {
+  if (new URLSearchParams(location.hash.slice(1)).has('customerId')) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+}
 const phoneInput = element('phone');
 const notesInput = element('notes');
 if (inlineCalendar) {
@@ -51,6 +65,8 @@ let customerName = '';
 let editingAppointment;
 let upcomingCount = 0;
 const accessDialog = element('access-dialog');
+const accessSubmit = element('access-submit');
+const customerIdInput = element('customer-id');
 const policyDialog = element('policy-dialog');
 const cancelDialog = element('cancel-dialog');
 const timeDialog = element('booking-time-dialog');
@@ -96,9 +112,9 @@ accessDialog.showModal();
 accessDialog.addEventListener('cancel', event => event.preventDefault());
 const money = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 const timeLabel = instant => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(instant);
-async function api(path, payload) {
+async function api(path, payload, signal) {
   const credential = customerCredential;
-  const response = await fetch(base + path, { method: payload ? 'POST' : 'GET', headers: { ...(payload ? { 'Content-Type': 'application/json' } : {}), 'X-Booking-Customer-ID': encodeURIComponent(customerCredential), 'X-Booking-Customer-ID-Encoding': 'uri' }, body: payload ? JSON.stringify(payload) : undefined, cache: 'no-store', credentials: 'omit' });
+  const response = await fetch(base + path, { method: payload ? 'POST' : 'GET', headers: { ...(payload ? { 'Content-Type': 'application/json' } : {}), 'X-Booking-Customer-ID': encodeURIComponent(customerCredential), 'X-Booking-Customer-ID-Encoding': 'uri' }, body: payload ? JSON.stringify(payload) : undefined, cache: 'no-store', credentials: 'omit', signal });
   let data;
   try { data = await response.json(); }
   catch { throw new Error('Connection unavailable. Please try again.'); }
@@ -261,9 +277,9 @@ function newBooking() {
 }
 element('another').addEventListener('click', newBooking);
 element('cancel-edit').addEventListener('click', newBooking);
-async function refreshAppointments() {
+async function refreshAppointments(signal) {
   const credential = customerCredential;
-  const data = await api('/my-appointments');
+  const data = await api('/my-appointments', undefined, signal);
   if (credential !== customerCredential || !customerCredential) return;
   upcomingCount = data.upcomingCount;
   element('my-bookings').hidden = false;
@@ -365,6 +381,7 @@ async function cancelAppointment() {
   }
 }
 function lockAccess() {
+  saveCustomerSession(null);
   window.BookingDatePicker.close();
   if (timeDialog.open) timeDialog.close();
   if (policyDialog.open) policyDialog.close();
@@ -385,26 +402,50 @@ let unlocking = false;
 async function unlockCustomer(code) {
   if (unlocking) return;
   unlocking = true;
-  element('access-submit').disabled = true; element('customer-id').disabled = true; element('access-error').textContent = '';
+  accessSubmit.disabled = true; customerIdInput.disabled = true; element('access-error').textContent = '';
+  accessSubmit.textContent = 'Opening booking…';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
   customerCredential = window.BookingCustomerId.normalize(code);
   try {
-    if (!window.BookingCustomerId.validText(code) || !window.BookingCustomerId.validText(customerCredential)) throw new Error('Please enter the customer ID provided by your shop.');
-    const access = await api('/access', {});
+    if (!window.BookingCustomerId.validText(code) || !window.BookingCustomerId.validText(customerCredential)) {
+      throw Object.assign(new Error('Please enter the customer ID provided by your shop.'), { status: 400 });
+    }
+    const access = await api('/access', {}, controller.signal);
+    saveCustomerSession(customerCredential);
+    clearInvitation();
     customerName = access.customerName || 'Customer';
-    const initialCatalog = await api('/catalog');
+    const initialCatalog = await api('/catalog', undefined, controller.signal);
     await initialize(initialCatalog);
-    await refreshAppointments();
-    element('customer-id').value = ''; accessDialog.close();
+    await refreshAppointments(controller.signal);
+    customerIdInput.value = ''; accessDialog.close();
     element('content').hidden = false; element('content').inert = false;
     element('booking').hidden = false; element('success').hidden = true;
     element('message').textContent = '';
     requestId = crypto.randomUUID(); previousPayload = '';
-  } catch (error) { customerCredential = ''; element('access-error').textContent = error.message; }
-  finally { unlocking = false; element('access-submit').disabled = false; element('customer-id').disabled = false; }
+  } catch (error) {
+    customerCredential = '';
+    if (error.status === 401 || error.status === 400) {
+      saveCustomerSession(null);
+      clearInvitation();
+      element('access-error').textContent = 'This customer ID is invalid or no longer active. Ask the shop for a new personal booking link.';
+    } else {
+      customerIdInput.value = code;
+      element('access-error').textContent = 'Could not open booking. Check your connection and tap Retry.';
+    }
+    accessSubmit.textContent = error.status === 401 || error.status === 400 ? 'Done' : 'Retry';
+  } finally {
+    clearTimeout(timeout);
+    unlocking = false;
+    accessSubmit.disabled = false;
+    customerIdInput.disabled = false;
+    if (!accessDialog.open) accessSubmit.textContent = 'Done';
+  }
 }
 element('access-form').addEventListener('submit', event => {
-  event.preventDefault(); void unlockCustomer(element('customer-id').value);
+  event.preventDefault(); void unlockCustomer(customerIdInput.value);
 });
-if (invitation !== null) void unlockCustomer(invitation);
+const startingCredential = invitation ?? readCustomerSession();
+if (startingCredential) void unlockCustomer(startingCredential);
 window.addEventListener('focus', () => void refreshVisible());
 setInterval(() => { if (document.visibilityState === 'visible') void refreshVisible(); }, 20000);
